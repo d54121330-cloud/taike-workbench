@@ -15,6 +15,19 @@ SKIP_TOP = {"本機資料", "ai", "python", ".git", ".opencode", "交付", "備�
             "node_modules", ".vscode", ".idea"}
 SKIP_NAMES = {"剛剛做了什麼.html", "今日檢查結果.pdf", "馬邦德操作示範.mp4", ".env"}
 SKIP_SUFFIX = (".sqlite3", ".sqlite3-journal", ".sqlite3-wal", ".sqlite3-shm", ".pyc", ".log", ".lock")
+TEXT_SUFFIX = (".py", ".js", ".css", ".html", ".md", ".txt", ".json", ".cmd", ".ps1", ".csv", ".yml", ".yaml")
+
+
+def _same_file(target, content):
+    """同一份檔案就略過；文字檔忽略 Windows／Unix 換行差異，避免每次更新都重寫。"""
+    if not target.is_file():
+        return False
+    current = target.read_bytes()
+    if current == content:
+        return True
+    if target.suffix.lower() in TEXT_SUFFIX or target.name == ".gitignore":
+        return current.replace(b"\r\n", b"\n") == content.replace(b"\r\n", b"\n")
+    return False
 
 
 def update_program(root=ROOT, url=URL, timeout=90):
@@ -40,7 +53,7 @@ def update_program(root=ROOT, url=URL, timeout=90):
             if root not in target.parents:
                 continue
             content = archive.read(item)
-            if target.is_file() and target.read_bytes() == content:
+            if _same_file(target, content):
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
