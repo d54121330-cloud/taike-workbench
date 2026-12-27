@@ -208,6 +208,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.meeting_pdf()
         if self.path == "/api/meeting/minutes":
             return self.meeting_minutes()
+        if self.path == "/api/program/update":
+            if not self.valid_origin() or self.headers.get("X-Taike-Local") != "update":
+                return self.send_json(403, {"error": "請從本機工作台執行更新。"})
+            try:
+                import program_updater
+                return self.send_json(200, program_updater.update_program())
+            except Exception:
+                return self.send_json(503, {"error": "無法連線到 GitHub 更新程式；目前版本未變更，請稍後再試。"})
         if self.path in ("/api/storage/backup", "/api/storage/history/restore") or self.path.startswith("/api/storage/open/"):
             return self.storage_action()
         if self.path == "/api/workbench":

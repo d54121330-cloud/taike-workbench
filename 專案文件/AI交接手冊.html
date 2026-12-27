@@ -178,12 +178,12 @@ gh release upload ai-v1 "交付\ai.zip" --clobber</code></pre>
 <h2>6. 下載就能用（3 步，不用裝 Python）</h2>
 <div class="box">
   <ol>
-    <li>到 GitHub Releases 下載 <code>taike-workbench.zip</code>（約 1.6 GB，內含程式、<code>ai\</code> 與可攜版 <code>python\</code>）。</li>
+    <li>到 GitHub Releases 下載 <code>taike-workbench.zip</code>（約 100 MB，內含程式與可攜版 <code>python\</code>）。</li>
     <li>解壓縮。</li>
-    <li>打開解壓後的 <code>taike-workbench</code> 資料夾，雙擊 <code>啟動離線工作台.cmd</code>；瀏覽器會自動打開 <code>http://127.0.0.1:8768/</code>。</li>
+    <li>打開解壓後的 <code>taike-workbench</code> 資料夾，雙擊 <code>啟動離線工作台.cmd</code>：第一次會自動下載 AI 元件（<code>ai.zip</code>，約 1.55 GB）並解壓，之後直接啟動；瀏覽器會自動打開 <code>http://127.0.0.1:8768/</code>。</li>
   </ol>
 </div>
-<p class="small">想一起改程式的人：用 GitHub Desktop Clone 儲存庫或 Fork（見 README「協作方式」），改完送 Pull Request。自己補 AI 元件（不安裝完整包）：<code>python -B "專案文件\工具\安裝AI元件.py" --zip ai.zip</code> 再 <code>--check</code>。</p>
+<p class="small"><strong>更新程式：</strong>系統設定 →「檢查並更新程式」（只抓約 14 MB 程式與文件，不動本機資料與 AI），或雙擊 <code>更新程式.cmd</code>；更新後重新雙擊 <code>啟動離線工作台.cmd</code>。想一起改程式的人：Fork → 改 → Pull Request。</p>
 <div class="box warn">
   <strong>照做之後仍不會和原電腦一樣的 3 件事</strong>
   <ol>

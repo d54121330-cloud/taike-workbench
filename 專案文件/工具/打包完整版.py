@@ -1,4 +1,7 @@
-"""打包「完整版」zip：程式＋文件＋AI 元件＋可攜版 Python，下載解壓後雙擊即可用。
+"""打包「下載小包」zip：程式＋文件＋可攜版 Python（不含 AI 模型，約 100 MB）。
+
+第一次雙擊「啟動離線工作台.cmd」時會自動下載 ai.zip（約 1.55 GB）並解壓；
+之後更新程式只需按「檢查並更新程式」或雙擊「更新程式.cmd」，不用重新下載大檔。
 
 用法（在專案資料夾）：
     python -B "專案文件\工具\打包完整版.py"            # 產生 交付\taike-workbench.zip
@@ -6,7 +9,6 @@
 
 打包內容：
 - Git 已追蹤的程式、文件與模擬資料（不含 本機資料、.git、交付、舊報告與舊影片）
-- ai\\（排除舊版 asr、whisper base、__pycache__、*.pyc）
 - python\\（可攜版 Python 3.13 + pymupdf）
 解壓後會有一個 taike-workbench 資料夾；裡面雙擊「啟動離線工作台.cmd」即可。
 """
@@ -41,15 +43,10 @@ def tracked_files():
 
 def extra_files():
     files = []
-    for folder in ("ai", "python"):
-        base = ROOT / folder
-        if not base.is_dir():
-            continue
+    base = ROOT / "python"
+    if base.is_dir():
         for path in sorted(base.rglob("*")):
             if not path.is_file() or path.name.endswith(".pyc") or "__pycache__" in path.parts:
-                continue
-            rel = path.relative_to(base)
-            if folder == "ai" and rel.parts[0] in AI_EXCLUDE:
                 continue
             files.append(path)
     return files
@@ -64,10 +61,9 @@ def main():
     total = sum(p.stat().st_size for p in files)
     print(f"檔案數：{len(files)}，原始大小：{total / 1024**3:.2f} GB")
     if not (ROOT / "python" / "python.exe").is_file():
-        print("警告：找不到 python\\python.exe（可攜版 Python），完整包會無法免安裝啟動。", file=sys.stderr)
-    for folder in ("ai", "python"):
-        if not (ROOT / folder).is_dir():
-            print(f"警告：找不到 {folder}\\ 資料夾。", file=sys.stderr)
+        print("警告：找不到 python\\python.exe（可攜版 Python），下載包會無法免安裝啟動。", file=sys.stderr)
+    if not (ROOT / "ai" / "model.gguf").is_file():
+        print("提醒：本機沒有 ai\\model.gguf；小包不需要它（第一次啟動會自動下載）。")
     if args.dry_run:
         return
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +80,7 @@ def main():
     if size >= LIMIT:
         print("警告：超過 2 GB，GitHub Releases 會拒收。", file=sys.stderr)
         sys.exit(2)
-    print("下一步：把這個 zip 上傳到 GitHub Releases；朋友下載→解壓→雙擊 taike-workbench\\啟動離線工作台.cmd")
+    print("下一步：把這個 zip 上傳到 GitHub Releases；朋友下載→解壓→雙擊 taike-workbench\\啟動離線工作台.cmd（第一次會自動下載 AI 元件）")
 
 
 if __name__ == "__main__":

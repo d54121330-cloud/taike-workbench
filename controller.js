@@ -362,6 +362,23 @@
       } catch (error) { V.showToast(error.message); }
       finally { busy = false; }
     }
+    else if (kind === "program-update") {
+      if (role !== "manager") return V.showToast("僅主管可更新程式。");
+      busy = true;
+      showToast("正在從 GitHub 下載最新程式（約 14 MB）…");
+      try {
+        const response = await fetch("/api/program/update",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"update"},body:"{}"});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "無法更新程式。");
+        V.setStorage(await storageRequest(""), result.count
+          ? `已更新 ${result.count} 個檔案；請關閉工作台（如果開著）再重新雙擊「啟動離線工作台.cmd」套用。`
+          : "目前已經是最新版。");
+        showToast(result.count ? "程式已更新" : "已是最新版");
+      } catch (error) {
+        try { V.setStorage(await storageRequest(""), error.message); } catch { V.showToast(error.message); }
+      }
+      finally { busy = false; }
+    }
     else if (kind === "close") modal.close();
     else if (kind === "open-meeting") openMeeting(id);
     else if (kind === "open-task") openTask(id,meeting);

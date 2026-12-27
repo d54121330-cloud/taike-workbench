@@ -270,7 +270,7 @@
       `<tr><td class="nowrap"><strong>第 ${item.revision} 版</strong></td><td class="nowrap">${escape(safeStamp(item.savedAt))}</td><td>${button("還原此版","storage-restore",{id:item.revision,kind:"inline"})}</td></tr>`);
     return header + info("儲存位置",table(["項目","實際路徑","操作"],rows,"")) +
       info("版本歷史（最近 10 版・儲存前自動保留）",table(["版本","保存時間","操作"],historyRows,"目前還沒有舊版本可還原。")) +
-      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；備份時請一併保存。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立完整備份","storage-backup",{kind:"primary-button",icon:"down"})}${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
+      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；備份時請一併保存。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立完整備份","storage-backup",{kind:"primary-button",icon:"down"})}${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("檢查並更新程式","program-update",{icon:"down"})}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
   }
   function render() {
     bars();
@@ -312,6 +312,42 @@
     }
   });
 
+  function minutesTemplateView(meeting, taskList) {
+    // 公司會議紀錄套版：一、會議資訊 二、核心決議 三、待辦事項與期限 四、風險與待確認。
+    // 紀要若是舊的純文字（沒有四段標題），整段放進「核心決議」；會議資訊用會議欄位補。
+    const text = meeting.note || "";
+    const heads = {"一":"info","二":"decisions","三":"tasks","四":"risks"};
+    const sec = {info:[], decisions:[], risks:[]};
+    let current = null, found = false;
+    for (const raw of text.split(/\r?\n/)) {
+      const hit = raw.match(/^\s*([一二三四])、\s*(.+)/);
+      if (hit && heads[hit[1]] && /會議資訊|核心決議|待辦|風險|摘要|決議/.test(hit[2])) { current = heads[hit[1]]; found = true; continue; }
+      const line = raw.trim().replace(/^[-*•]\s*/, "").trim();
+      if (current && line && sec[current]) sec[current].push(line);
+    }
+    if (!found) sec.decisions = text.split(/\r?\n/).map(l => l.trim().replace(/^[-*•]\s*/, "")).filter(Boolean);
+    const info = {};
+    for (const line of sec.info) {
+      const m = line.match(/^([^：:]+)[：:]\s*(.*)$/);
+      if (m) info[m[1].trim()] = m[2].trim();
+    }
+    const rows = [
+      ["會議名稱", meeting.title],
+      ["會議日期", meeting.date || info["會議日期"] || "—"],
+      ["地點／形式", info["地點／形式"] || info["地點"] || info["形式"] || "—"],
+      ["主持人", info["主持人"] || info["主席"] || "—"],
+      ["與會人員", info["與會者"] || info["與會人員"] || "—"],
+      ["紀錄", M.people[meeting.owner]?.name || meeting.owner || "—"],
+    ];
+    const listOf = (items) => items.length
+      ? `<ul class="minutes-list">${items.map(x => `<li>${escape(x)}</li>`).join("")}</ul>`
+      : "<p class='hint'>—</p>";
+    return `<h3>一、會議資訊</h3><table class="minutes-info"><tbody>${rows.map(([k,v]) =>
+        `<tr><th scope="row">${escape(k)}</th><td>${escape(v)}</td></tr>`).join("")}</tbody></table>` +
+      `<h3>二、核心決議（摘要）</h3>${listOf(sec.decisions)}` +
+      `<h3>三、待辦事項與期限</h3>${taskList}` +
+      `<h3>四、風險與待確認</h3>${listOf(sec.risks)}`;
+  }
   function openMeeting(id) {
     const meeting = M.find(state.meetings,id);
     if (!meeting) return;
@@ -341,8 +377,7 @@
     open(meeting.title,`${meeting.id} ・第 ${meeting.version} 版`,
       flowBox + source(meeting.source,meeting.attachment,"meeting",meeting.id) +
       (meeting.transcript ? `<details><summary>逐字稿（分：秒）</summary><p class="preserve-lines">${escape(meeting.transcript)}</p></details>` : "") +
-      notice(meeting.issue) + noticeInfo + `<h3>會議紀要</h3><p class="preserve-lines">${escape(meeting.note)}</p>` + translationView(meeting) +
-      "<h3>待辦事項</h3>" + list +
+      notice(meeting.issue) + noticeInfo + minutesTemplateView(meeting, list) + translationView(meeting) +
       (meeting.history.length ? `<details class="history-details"><summary>處理紀錄（${meeting.history.length} 筆）</summary>${timeline(meeting.history, false)}</details>` : "") +
       (actions ? `<div class="dialog-actions">${actions}</div>` : ""));
   }

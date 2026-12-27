@@ -2,7 +2,7 @@
 
 這份說明分成三部分：**上傳前準備**、**上傳步驟（用 GitHub Desktop）**、**找別人一起改**。
 
-> 2026-12-28 現況：專案已上傳到 <https://github.com/d54121330-cloud/taike-workbench> 並設為 **Public**（已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench.zip` → 解壓 → 雙擊 `啟動離線工作台.cmd`。要一起改的人：按 **Fork** → 在自己那份改 → **Contribute → Open pull request**；維護者按合併。若直接加為 Collaborator 也能直接 Push。
+> 2026-12-28 現況：專案已上傳到 <https://github.com/d54121330-cloud/taike-workbench> 並設為 **Public**（已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench.zip`（約 100 MB）→ 解壓 → 雙擊 `啟動離線工作台.cmd`（第一次會自動下載 AI 元件）。要一起改的人：按 **Fork** → 在自己那份改 → **Contribute → Open pull request**；維護者按合併。之後更新程式：系統設定 →「檢查並更新程式」或雙擊 `更新程式.cmd`，不需重新下載大檔。
 
 ---
 

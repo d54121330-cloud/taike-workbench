@@ -645,3 +645,9 @@ details[open] > summary { margin-bottom: 9px; }
 .archive-panel .search-row { margin: 8px 0 10px; }
 .brand .brand-kicker, .brand span, .sidebar-foot { font-size: .78rem; }
 .metric-card dt { font-size: .9rem; }
+
+.minutes-info { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: .92rem; }
+.minutes-info th, .minutes-info td { border: 1px solid #d9d4c3; padding: 6px 8px; text-align: left; vertical-align: top; }
+.minutes-info th { width: 108px; background: #f4f1e6; white-space: nowrap; font-weight: 700; }
+.minutes-list { margin: 4px 0 10px; padding-left: 20px; }
+.minutes-list li { margin: 3px 0; }
