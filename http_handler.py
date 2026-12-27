@@ -77,7 +77,8 @@ class Handler(BaseHTTPRequestHandler):
                 shutil.copyfileobj(handle,self.wfile)
             return
         if self.path == "/api/status":
-            available = all((ROOT / "ai" / file).is_file() for file in ("llama-completion.exe","model.gguf","whisper/model.bin"))
+            has_whisper = any((ROOT / "ai" / name / "model.bin").is_file() for name in ("whisper-small", "whisper"))
+            available = all((ROOT / "ai" / file).is_file() for file in ("llama-completion.exe","model.gguf")) and has_whisper
             idle = ai_slot.acquire(blocking=False)
             if idle:
                 ai_slot.release()
