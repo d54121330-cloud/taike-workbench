@@ -1,0 +1,168 @@
+﻿"""臺科電工作台自我測試：驗證 AI 回答檢查、啟動紀錄輪替與本機 HTTP 端點。
+
+用法（在專案資料夾）：
+    python -B "專案文件\開發與驗收\自我測試.py"
+測試只會用暫存資料夾與空閒連接埠，不會動到正式的本機資料。
+"""
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+import ai_service  # noqa: E402
+import start_workbench  # noqa: E402
+
+FAILED = []
+
+
+def check(name, condition):
+    mark = "通過" if condition else "失敗"
+    print(f"[{mark}] {name}")
+    if not condition:
+        FAILED.append(name)
+
+
+def unit_tests():
+    src = "出差住宿每天上限 2,200 元，須經主管核准；三日內檢據報銷。"
+    check("回答保留數字與限制詞", ai_service.validate_policy_reply(
+        "住宿每天上限 2,200 元，須經主管核准，三日內檢據報銷。", "住宿費怎麼報", [src]))
+    check("回答漏掉核准不算通過", not ai_service.validate_policy_reply(
+        "住宿每天上限 2,200 元，三日內檢據報銷。", "住宿費怎麼報", [src]))
+    check("回答多出數字不算通過", not ai_service.validate_policy_reply(
+        "住宿每天上限 2,200 元，須經主管核准，三日內檢據報銷，另補 500 元。", "住宿費怎麼報", [src]))
+    check("回答漏掉期限不算通過", not ai_service.validate_policy_reply(
+        "住宿每天上限 2,200 元，須經主管核准後報銷。", "住宿費怎麼報", [src]))
+    check("回答說依據不足會退回", not ai_service.validate_policy_reply(
+        "依據不足。", "住宿費怎麼報", [src]))
+    check("潤飾保留數字與限制詞", ai_service.validate_polish(
+        "不得申報私人行程，費用需經主管核准，上限 2,200 元。", "不得報私人行程，費用需主管核准，上限2,200元。"))
+    check("潤飾改到數字不算通過", not ai_service.validate_polish(
+        "不得申報私人行程，費用需經主管核准，上限 3,000 元。", "不得報私人行程，費用需主管核准，上限2,200元。"))
+
+    typhoon = "遇不可抗力天災（如颱風）致班機取消，檢附航空公司延誤或取消證明後，額外滯留期間住宿費得依原上限放寬至 1.5 倍實報實銷。"
+    check("問題標題寫 3 倍也不能放行錯答案", not ai_service.validate_policy_reply(
+        "依不可抗力天災補充規定，額外滯留期間住宿費得依原上限放寬至 3 倍實報實銷。",
+        "颱風多住兩晚，住宿費可以放寬到 3 倍嗎？", [typhoon]))
+    check("回答漏掉條文的 1.5 倍不算通過", not ai_service.validate_policy_reply(
+        "因颱風班機取消，檢附證明後住宿費得依原上限放寬實報實銷。",
+        "颱風多住兩晚可以報嗎？", [typhoon]))
+    check("不可抗力不算「不可」限制詞", ai_service.validate_policy_reply(
+        "因颱風滯留，檢附航空公司延誤或取消證明後，住宿費得依原上限放寬至 1.5 倍實報實銷。",
+        "颱風多住兩晚可以報嗎？", [typhoon]))
+    check("潤飾也不能把 3 倍對照條文放行", not ai_service.validate_polish(
+        "依不可抗力天災補充規定，住宿費得依原上限放寬至 3 倍實報實銷。",
+        "依不可抗力天災補充規定，住宿費得依原上限放寬至 3 倍實報實銷。", [typhoon]))
+    check("潤飾維持 1.5 倍可通過", ai_service.validate_polish(
+        "依不可抗力天災規定，住宿費得依原上限放寬至 1.5 倍實報實銷。",
+        "依不可抗力天災規定，住宿費得依原上限放寬至 1.5 倍實報實銷。", [typhoon]))
+
+    snapshot = {"revision": 1, "state": {
+        "questions": [{"id": "Q-1", "title": "出差住宿上限", "status": "review"}],
+        "policies": [{"id": "POL-1", "status": "approved", "effective": "2020-01-01",
+                      "version": 1, "sections": [{"title": "住宿", "text": src, "page": 1}]}],
+    }}
+    payload = {"id": "Q-1", "revision": 1, "original": "",
+               "citations": [{"id": "POL-1", "version": 1, "title": "住宿", "text": src, "page": 1}]}
+    original_complete = ai_service.complete
+    try:
+        ai_service.complete = lambda prompt, limit=256: "住宿每天上限 2,200 元，須經主管核准，三日內檢據報銷。"
+        check("AI 回答合格會直接回覆", ai_service.generate_reply(snapshot, payload).get("reply"))
+        ai_service.complete = lambda prompt, limit=256: "住宿每天上限 2,200 元，三日內檢據報銷。"
+        check("AI 回答不合格改走條文範本", ai_service.generate_reply(snapshot, payload) == {"insufficient": True})
+        ai_service.complete = lambda prompt, limit=256: "原稿潤飾：上限 2,500 元，須經主管核准。"
+        check("潤飾改到數字標記 insufficient", ai_service.generate_reply(
+            snapshot, {**payload, "original": "上限2,200元，須主管核准。"}).get("insufficient"))
+        ai_service.complete = lambda prompt, limit=256: "住宿每天上限 2,200 元，須經主管核准，三日內檢據報銷。"
+        check("主管草稿潤飾後也要對條文核對", ai_service.generate_reply(
+            snapshot, {**payload, "original": "住宿每天上限 2,200 元，須經主管核准，三日內檢據報銷。"}).get("mode") == "polish")
+        ai_service.complete = lambda prompt, limit=256: "住宿每天上限 9,900 元，須經主管核准，三日內檢據報銷。"
+        check("主管草稿數字和條文打架會退回", ai_service.generate_reply(
+            snapshot, {**payload, "original": "住宿每天上限 9,900 元，須經主管核准，三日內檢據報銷。"}).get("insufficient"))
+        bad_question = {**snapshot, "state": {**snapshot["state"],
+            "questions": [{"id": "Q-1", "title": "住宿上限是 9,900 元嗎？", "status": "review"}]}}
+        ai_service.complete = lambda prompt, limit=256: "住宿每天上限 9,900 元，須經主管核准，三日內檢據報銷。"
+        check("問題裡的錯誤數字不能讓 AI 過關", ai_service.generate_reply(bad_question, payload).get("insufficient"))
+        ai_service.complete = lambda prompt, limit=256: (
+            "会議で納期を確認しました。" if "natural Japanese" in prompt
+            else "The meeting confirms the delivery date.")
+        translated = ai_service.translate_note("會議確認交期。")
+        check("三語翻譯回傳英日文", translated.get("en", "").startswith("The meeting") and "納期" in translated.get("ja", ""))
+        try:
+            ai_service.translate_note("")
+            check("三語翻譯空白會退回", False)
+        except ValueError:
+            check("三語翻譯空白會退回", True)
+    finally:
+        ai_service.complete = original_complete
+
+    with tempfile.TemporaryDirectory() as folder:
+        log = Path(folder) / "啟動紀錄.log"
+        log.write_bytes(b"x" * 2048)
+        start_workbench.rotate_log(log, limit=1024)
+        check("啟動紀錄超過上限會輪替", (Path(folder) / "啟動紀錄.log.1").is_file() and not log.exists())
+        (Path(folder) / "啟動紀錄.log.1").unlink()
+        log.write_bytes(b"y" * 10)
+        start_workbench.rotate_log(log, limit=1024)
+        check("啟動紀錄很小時不輪替", log.is_file() and not (Path(folder) / "啟動紀錄.log.1").exists())
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def http_tests():
+    port = free_port()
+    base = f"http://127.0.0.1:{port}/"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with tempfile.TemporaryDirectory() as folder:
+        process = subprocess.Popen(
+            [sys.executable, "-B", str(ROOT / "local_server.py"), "--port", str(port), "--data-dir", folder],
+            cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            ready = False
+            for _ in range(50):
+                try:
+                    with opener.open(base + "api/status", timeout=1) as response:
+                        status = json.load(response)
+                    ready = True
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            check("伺服器可啟動並回報狀態", ready and {"ocr", "ai"} <= set(status))
+            with opener.open(base + "api/workbench", timeout=5) as response:
+                check("可讀取工作台資料", "revision" in json.load(response))
+            with opener.open(base, timeout=5) as response:
+                check("首頁可開啟", response.status == 200 and b"<!doctype html>" in response.read())
+            request = urllib.request.Request(base + "api/workbench", data=b"{}", method="POST",
+                                             headers={"Content-Type": "application/json"})
+            try:
+                opener.open(request, timeout=5)
+                blocked = False
+            except urllib.error.HTTPError as error:
+                blocked = error.code == 403
+            check("沒有本機標頭的存檔會被擋下", blocked)
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+if __name__ == "__main__":
+    unit_tests()
+    http_tests()
+    if FAILED:
+        print("未通過：" + "、".join(FAILED))
+        sys.exit(1)
+    print("全部通過。")

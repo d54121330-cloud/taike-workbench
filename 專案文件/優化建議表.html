@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>臺科電工作台｜優化檢查表</title>
+<style>
+  :root { --ink:#12211d; --muted:#5d6a64; --line:#d9d4c3; --bg:#f4f1e6; --card:#fffdf6; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:36px 28px 60px; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans TC","Microsoft JhengHei","Segoe UI",sans-serif; line-height:1.55; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  header { border-left:8px solid #0d7a70; padding:6px 0 6px 18px; margin-bottom:22px; }
+  h1 { margin:0 0 6px; font-size:1.75rem; letter-spacing:.03em; }
+  .sub { color:var(--muted); font-size:.95rem; margin:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 22px; }
+  .chip { background:#fff; border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:.88rem; font-weight:700; }
+  .chip b { color:#0d7a70; }
+  .ok { background:#e3f2e8; border-color:#6fbfa0; color:#146552; }
+  table { width:100%; border-collapse:separate; border-spacing:0; background:var(--card);
+    border:1px solid var(--line); border-radius:14px; overflow:hidden; box-shadow:0 3px 0 rgba(16,32,28,.12); }
+  th, td { padding:12px 14px; text-align:left; vertical-align:top; border-bottom:1px solid #e9e4d5; font-size:.93rem; }
+  th { background:#12211d; color:#f4f7f2; font-size:.88rem; letter-spacing:.04em; white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  td.item { font-weight:800; min-width:140px; }
+  td.now { color:#3d4a45; min-width:210px; }
+  td.fix { color:#1a2e28; min-width:240px; }
+  td.time { white-space:nowrap; color:var(--muted); font-weight:700; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:.78rem; font-weight:800; white-space:nowrap; }
+  .p1 { background:#f7d9df; color:#9b2639; }
+  .p2 { background:#ffe8bf; color:#7a4a05; }
+  .p3 { background:#e1eef9; color:#1d4e7a; }
+  .cat { white-space:nowrap; color:var(--muted); font-size:.85rem; font-weight:700; }
+  h2 { margin:30px 0 8px; font-size:1.12rem; }
+  .note { background:#fff; border:1px dashed var(--line); border-radius:12px; padding:14px 18px; font-size:.9rem; color:#38463f; margin-top:22px; }
+  .note li { margin:4px 0; }
+  @media print { body { background:#fff; padding:14mm; } table { box-shadow:none; } }
+  @media (max-width:760px) { body { padding:20px 12px 40px; } th, td { padding:9px 8px; font-size:.84rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>臺科電工作台｜優化檢查表</h1>
+    <p class="sub">檢查日期 2026-12-25・三角色（主管、馬邦德、鳳梨）× 6 個頁面實際操作、主控台無錯誤、對照台科電流程 PDF、程式掃描</p>
+  </header>
+
+  <div class="chips">
+    <span class="chip ok">✔ 三角色頁面無錯誤</span>
+    <span class="chip ok">✔ 自我測試通過</span>
+    <span class="chip ok">✔ 流程一／流程二可走通</span>
+    <span class="chip">上線前必要 <b>5</b> 項</span>
+    <span class="chip">流程與體驗 <b>5</b> 項</span>
+    <span class="chip">工程與維運 <b>5</b> 項</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>優先</th><th>類別</th><th>項目</th><th>目前狀況</th><th>建議做法</th><th>估時</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge p1">上線前必要</span></td><td class="cat">安全權限</td>
+        <td class="item">帳號與角色權限</td>
+        <td class="now">目前用下拉選單切換角色，任何人都能切成主管去核准。</td>
+        <td class="fix">上線版加登入（公司帳號或 SSO）與角色權限，主管動作只能由主管帳號操作，並記稽核紀錄。</td>
+        <td class="time">2–4 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p1">上線前必要</span></td><td class="cat">流程缺口</td>
+        <td class="item">外部信箱通知與催辦</td>
+        <td class="now">流程圖上的 Gmail／其他信箱通知、逾期未完成回到 AI 發送／更新，目前只有系統內通知；逾期只標示。</td>
+        <td class="fix">接 Gmail API 或 SMTP 寄信；加排程每日檢查逾期未完成待辦，自動寄催辦通知並記通知紀錄。</td>
+        <td class="time">2–3 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p1">上線前必要</span></td><td class="cat">資料庫</td>
+        <td class="item">多人同時使用的資料庫</td>
+        <td class="now">SQLite 單一檔存整份 JSON 快照，多人同時改會版號衝突；只有最近 50 版歷史可救回，沒有還原介面。</td>
+        <td class="fix">上線改 FastAPI＋PostgreSQL，拆成正規化表（會議、待辦、規範、條文、問答、通知、附件、稽核），加交易與每日備份。</td>
+        <td class="time">3–5 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p1">上線前必要</span></td><td class="cat">AI 品質</td>
+        <td class="item">會議摘要與錄音辨識</td>
+        <td class="now">本機文字模型 1.5B 偏保守，摘要可能退回原文；Whisper base 會聽錯年份與專有名詞。</td>
+        <td class="fix">品質要求高的場次改接 OpenRouter 大模型（可切換）；錄音改 Whisper small／medium，或保留人工複查再送翻譯。</td>
+        <td class="time">0.5–2 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p1">上線前必要</span></td><td class="cat">輸入流程</td>
+        <td class="item">錄音與筆記要一起上傳</td>
+        <td class="now">新增會議一次只能選一個檔（錄音或筆記二選一），流程圖是兩者一起進來。</td>
+        <td class="fix">同一張表單加「會議筆記」與「會議錄音」兩個選填欄位，AI 合併兩份內容整理。</td>
+        <td class="time">0.5–1 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p2">流程與體驗</span></td><td class="cat">提問檢索</td>
+        <td class="item">語意檢索與主題分類</td>
+        <td class="now">目前用關鍵字＋規則找條文，換句話說可能查不到；主題分類是關鍵字比對，主管不能手動改。</td>
+        <td class="fix">加同義詞或向量檢索；主管審閱時可下拉調整主題。</td>
+        <td class="time">0.5–2 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p2">流程與體驗</span></td><td class="cat">會議</td>
+        <td class="item">套版與翻譯品質</td>
+        <td class="now">公司套版固定四段，英日文是直譯，標題會出現中英混用；待辦會同時出現在紀要內文與下方待辦列。</td>
+        <td class="fix">英日文改用固定欄位翻譯並加專有名詞對照表；紀要套版去掉重複的待辦段，或標明「詳見下方待辦」。</td>
+        <td class="time">1–2 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p2">流程與體驗</span></td><td class="cat">規範</td>
+        <td class="item">紙本 PDF 與檔案大小</td>
+        <td class="now">OCR 只收 PNG／JPEG 且 1 MB 以內，PDF 要先轉圖；附件也限 1 MB。</td>
+        <td class="fix">支援 PDF 直接轉圖 OCR，限制放寬到 10 MB 並顯示處理進度。</td>
+        <td class="time">0.5–1 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p2">流程與體驗</span></td><td class="cat">報表</td>
+        <td class="item">KPI 儀表板</td>
+        <td class="now">只有主管頁統計卡與 CSV 匯出，沒有歷史趨勢、逾期清單與部門比較。</td>
+        <td class="fix">加 KPI 頁面：本週待辦、完成、逾期、平均處理天數，可依會議／人員篩選並匯出。</td>
+        <td class="time">1–2 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p2">流程與體驗</span></td><td class="cat">介面</td>
+        <td class="item">通知數與清單搜尋</td>
+        <td class="now">側欄未讀數只顯示在「規範與問答」，會議通知未讀看不到；問答與會議清單沒有搜尋或篩選，程式裡有未接上的搜尋函式。</td>
+        <td class="fix">側欄各區顯示未讀數；會議、問答、規範清單加上搜尋框與狀態篩選，並清掉沒用到的程式。</td>
+        <td class="time">0.5–1 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p3">工程與維運</span></td><td class="cat">效能</td>
+        <td class="item">本機 AI 每次重新載入模型</td>
+        <td class="now">每整理一份會議要叫 3～4 次 llama-completion，每次重載模型，實測約 29 秒。</td>
+        <td class="fix">改用 llama-server 常駐，模型只載入一次，估計可省下一半以上時間。</td>
+        <td class="time">0.5–1 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p3">工程與維運</span></td><td class="cat">測試</td>
+        <td class="item">自動化測試補齊</td>
+        <td class="now">Python 自我測試 16 項通過；瀏覽器流程與 JS 模型測試仍靠舊的 Node 腳本，本機沒裝 Node 無法直接跑。</td>
+        <td class="fix">用 Python＋Playwright 建一份可重跑流程測試（三角色、兩流程、回復預設資料），每次改版自動跑。</td>
+        <td class="time">1–2 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p3">工程與維運</span></td><td class="cat">資料還原</td>
+        <td class="item">版本歷史還原介面</td>
+        <td class="now">資料庫已自動留最近 50 版，但系統設定只看到「回復預設資料」與匯入備份，沒有選單可還原某個版本。</td>
+        <td class="fix">系統設定列出最近版本與時間，一键還原並先自動備份目前版本。</td>
+        <td class="time">0.5–1 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p3">工程與維運</span></td><td class="cat">程式整理</td>
+        <td class="item">重複與沒用到的程式</td>
+        <td class="now">專案裡有舊的 ai\asr（Python 3.12 套件，274 MB 重複）、用不到的 llama 執行檔、舊搜尋與表單程式。</td>
+        <td class="fix">打包前移除舊 asr 與沒用到的工具，只留 llama-completion 與 asr313，縮小交付檔。</td>
+        <td class="time">0.5 天</td>
+      </tr>
+      <tr>
+        <td><span class="badge p3">工程與維運</span></td><td class="cat">備份</td>
+        <td class="item">自動備份與還原演練</td>
+        <td class="now">目前只有手動「建立完整備份」與匯出 JSON，沒有定期自動備份。</td>
+        <td class="fix">每日自動備份資料庫與附件到指定資料夾（保留 14 天），上線前做一次還原演練。</td>
+        <td class="time">0.5 天</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="border-style:solid;background:#eef8f1;border-color:#6fbfa0;">
+    <strong>本輪已完成（2026-12-25 更新）：</strong>
+    <ul>
+      <li>PDF 掃描 OCR（最多 10 頁）、掃描檔上限放寬到 10 MB。</li>
+      <li>側欄各區未讀數、會議與問答清單搜尋。</li>
+      <li>版本歷史還原介面（系統設定可選最近 10 版還原，還原前自動保留目前版本）。</li>
+      <li>每日自動備份資料庫與附件（保留 14 天）。</li>
+      <li>錄音辨識升級為 Whisper small（約 486 MB），逐字稿自動轉繁體，期限擷取修正。</li>
+      <li>主管審閱問答可手動調整主題分類；主題關鍵字加入同義詞。</li>
+    </ul>
+  </div>
+
+  <div class="note">
+    <strong>本次檢查已確認正常：</strong>
+    <ul>
+      <li>主管、馬邦德、鳳梨三角色切換 6 個頁面都正常，主控台沒有錯誤訊息。</li>
+      <li>會議流程：上傳筆記／錄音 → 套公司固定套版 → 待辦與英日文草稿 → 複查 → 主管核准 → 回報與確認 → 歸檔。</li>
+      <li>規範流程：掃描 PNG／JSON 匯入 → 校對送審 → 主管核准與生效日 → 提問引用／存疑轉主管 → 必要時修訂規範。</li>
+      <li>問答已可自動分類主題、歸檔依主題分組；員工提問已要求填由來、日期與地點。</li>
+      <li>系統設定可一鍵「回復預設資料」；資料庫有 50 版歷史快照；後端自我測試通過。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

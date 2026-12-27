@@ -1,0 +1,8 @@
+# PDF 掃描 OCR（PNG/JPG 用 Windows 內建 OCR，不需要套件）
+pymupdf>=1.24
+
+# 以下為選用：本機 AI 文字與語音。已放在 ai\asr313 時不需要再安裝。
+# faster-whisper==1.2.1
+# onnxruntime==1.31.1
+# av==19.0.2
+# opencc-python-reimplemented

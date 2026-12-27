@@ -1,0 +1,35 @@
+# 本機資料、資料庫與備份（每人電腦各自產生，不要上傳）
+本機資料/
+備份/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# 大型 AI 元件（模型、執行檔、Python 套件，至少 2 GB，請依文件另外放入）
+ai/
+
+# 系統與暫存
+__pycache__/
+*.pyc
+*.log
+*.lock
+.opencode/
+.vscode/
+.idea/
+.env
+.env.*
+node_modules/
+
+# 每次產生的工作紀錄與打包產物（本機用）
+剛剛做了什麼.html
+交付/
+ai.zip
+
+# 公開版不收：含個人信箱的舊檢查報告與舊版畫面示範影片（只留本機）
+專案文件/今日檢查結果.pdf
+專案文件/馬邦德操作示範.mp4
+
+# 作業系統
+Thumbs.db
+.DS_Store
