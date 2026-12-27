@@ -9,6 +9,9 @@
 # 大型 AI 元件（模型、執行檔、Python 套件，至少 2 GB，請依文件另外放入）
 ai/
 
+# 完整版 Release 內建的可攜版 Python（免安裝用；不進 Git）
+python/
+
 # 系統與暫存
 __pycache__/
 *.pyc

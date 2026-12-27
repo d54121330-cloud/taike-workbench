@@ -511,6 +511,16 @@
       } catch (error) { showToast(error.message); }
       finally { busy = false; }
     }
+    else if (kind === "meeting-minutes") {
+      busy = true;
+      try {
+        const response = await fetch("/api/meeting/minutes",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"minutes"},body:JSON.stringify({id})});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "無法產生會議紀錄 PDF。");
+        showToast("會議紀錄 PDF 已存到 本機資料\\會議紀錄PDF");
+      } catch (error) { showToast(error.message); }
+      finally { busy = false; }
+    }
     else if (kind === "meeting-sent") noticeForm(id);
     else if (kind === "meeting-new" || kind === "meeting-edit") editMeeting(id);
     else if (kind === "meeting-edit-languages") editLanguages(id);

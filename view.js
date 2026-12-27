@@ -336,6 +336,7 @@
       : canApprove ? button("退回員工","meeting-return",{id,kind:"danger"}) + button("核准並派工","meeting-approve",{id,kind:"primary-button"}) : "";
     if (meeting.status === "closed" && role === "manager") actions += button("匯出歸檔資料","archive-download",{id,icon:"down"});
     if (role === "manager" && ["active","closed"].includes(meeting.status)) actions += button("產生通知 PDF","meeting-pdf",{id,icon:"down"}) + button("登記已寄出","meeting-sent",{id});
+    if ((role === "manager" || isOwner) && ["active","closed"].includes(meeting.status)) actions += button("產生會議紀錄 PDF","meeting-minutes",{id,icon:"down"});
     const noticeInfo = meeting.notice ? `<div class="notice">通知 PDF：${meeting.notice.files?.length ? escape(meeting.notice.files.join("、")) : "已產生"}${meeting.notice.sentAt ? ` ・ 已寄出至 ${escape(meeting.notice.sentTo || "")}（${escape(stamp(meeting.notice.sentAt))}）` : " ・ 待寄出"}</div>` : "";
     open(meeting.title,`${meeting.id} ・第 ${meeting.version} 版`,
       flowBox + source(meeting.source,meeting.attachment,"meeting",meeting.id) +

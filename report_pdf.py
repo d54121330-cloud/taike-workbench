@@ -174,6 +174,88 @@ def manager_html(meeting, today):
 </body></html>"""
 
 
+def _parse_note_sections(note):
+    """把會議紀要拆成公司套版四段：會議資訊、核心決議、待辦、風險。"""
+    heads = {"一": "info", "二": "decisions", "三": "tasks", "四": "risks"}
+    sections = {"info": [], "decisions": [], "tasks": [], "risks": []}
+    current = None
+    for raw in str(note or "").splitlines():
+        match = re.match(r"^\s*([一二三四])、\s*(.+)", raw)
+        if match and match.group(1) in heads and any(k in match.group(2) for k in ("會議資訊", "核心決議", "待辦", "風險", "摘要", "決議")):
+            current = heads[match.group(1)]
+            continue
+        line = raw.strip().lstrip("-*• ").strip()
+        if current and line:
+            sections[current].append(line)
+    info = {}
+    for line in sections["info"]:
+        for sep in ("：", ":"):
+            if sep in line:
+                key, value = line.split(sep, 1)
+                info[key.strip()] = value.strip()
+                break
+    return {"info": info, "decisions": sections["decisions"], "risks": sections["risks"],
+            "found": bool(sections["info"] or sections["decisions"] or sections["risks"])}
+
+
+def minutes_html(meeting, today=None):
+    """公司會議紀錄套版：會議資訊、核心決議（摘要）、待辦事項與期限、風險與待確認。"""
+    parsing = _parse_note_sections(meeting.get("note"))
+    info = parsing["info"]
+    decisions = parsing["decisions"] or ([l.strip().lstrip("-*• ").strip() for l in str(meeting.get("note") or "").splitlines() if l.strip()] if not parsing["found"] else [])
+    risks = parsing["risks"] if parsing["found"] else []
+    owner = PEOPLE.get(meeting.get("owner"), (meeting.get("owner") or "—", ""))[0]
+    info_rows = [
+        ("會議名稱", meeting.get("title") or info.get("會議名稱") or "—"),
+        ("會議日期", meeting.get("date") or info.get("會議日期") or "—"),
+        ("地點／形式", info.get("地點／形式") or info.get("地點") or info.get("形式") or "—"),
+        ("主持人", info.get("主持人") or info.get("主席") or "—"),
+        ("與會人員", info.get("與會者") or info.get("與會人員") or "—"),
+        ("紀錄", owner),
+    ]
+    info_html = "".join(f'<tr><th scope="row">{_esc(k)}</th><td>{_esc(v)}</td></tr>' for k, v in info_rows)
+    decisions_html = "".join(f"<li>{_esc(item)}</li>" for item in decisions) or "<li>—</li>"
+    risks_html = "".join(f"<li>{_esc(item)}</li>" for item in risks) or "<li>—</li>"
+    tasks = [t for t in meeting.get("tasks", []) if t.get("status") != "planned"] or list(meeting.get("tasks", []))
+    task_rows = "".join(
+        f'<tr><td class="nowrap">{index}</td><td>{_esc(t.get("title"))}</td>'
+        f'<td class="nowrap">{_esc(PEOPLE.get(t.get("assignee"), (t.get("assignee") or "—", ""))[0])}</td>'
+        f'<td class="nowrap">{_esc(t.get("due") or "待確認")}</td></tr>'
+        for index, t in enumerate(tasks, 1)) or '<tr><td colspan="4" class="empty">這場會議沒有待辦。</td></tr>'
+    return f"""<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<title>會議紀錄－{_esc(meeting.get("title"))}</title><style>{CSS}
+table.info {{ margin: 4px 0 10px; }}
+table.info th {{ width: 20%; background: #f2f7f4; }}
+ul.plain {{ margin: 4px 0 10px; padding-left: 22px; }}
+ul.plain li {{ margin: 4px 0; }}
+</style></head><body>
+<p class="kicker">臺科電公司會議紀錄</p>
+<h1>{_esc(meeting.get("title"))}</h1>
+<h2>一、會議資訊</h2>
+<table class="info"><tbody>{info_html}</tbody></table>
+<h2>二、核心決議（摘要）</h2>
+<ul class="plain">{decisions_html}</ul>
+<h2>三、待辦事項與期限</h2>
+<table><thead><tr><th style="width:8%">編號</th><th>待辦事項</th><th style="width:16%">執行者</th><th style="width:18%">期限</th></tr></thead>
+<tbody>{task_rows}</tbody></table>
+<h2>四、風險與待確認</h2>
+<ul class="plain">{risks_html}</ul>
+<p class="foot">會議編號：{_esc(meeting.get("id"))} ・ 第 {_esc(meeting.get("version") or 1)} 版 ・ 產生時間：{_now()} ・ 本紀錄依公司會議紀錄套版由臺科電工作台產生，正式送簽前請確認內容。</p>
+</body></html>"""
+
+
+def generate_minutes_pdf(state, meeting, base_dir):
+    """把一場會議套進公司會議紀錄套版，產生一份 PDF。"""
+    folder = Path(base_dir)
+    if folder.name == "本機資料":
+        folder = folder / "會議紀錄PDF"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    filename = f"會議紀錄_{_safe_name(meeting.get('title'))}_{stamp}.pdf"
+    _render(minutes_html(meeting), folder / filename)
+    return {"name": filename, "path": str(folder / filename)}
+
+
 def generate_meeting_pdfs(state, meeting, base_dir):
     """產生員工版（每位執行者一份）與主管版 PDF，回傳資料夾與檔案清單。"""
     base = Path(base_dir)

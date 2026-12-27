@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SKIP_DIRS = {"ai", "本機資料", "備份", "__pycache__", ".opencode", ".git", "交付", "node_modules", ".vscode", ".idea"}
+SKIP_DIRS = {"ai", "python", "本機資料", "備份", "__pycache__", ".opencode", ".git", "交付", "node_modules", ".vscode", ".idea"}
 SKIP_FILES = {"剛剛做了什麼.html", ".env", "今日檢查結果.pdf", "馬邦德操作示範.mp4"}
 SKIP_SUFFIX = (".pyc", ".log", ".lock", ".sqlite3", ".sqlite3-journal", ".sqlite3-wal", ".sqlite3-shm")
 SECRET_PATTERNS = [

@@ -205,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
                 ai_slot.release()
         if self.path == "/api/meeting/pdf":
             return self.meeting_pdf()
+        if self.path == "/api/meeting/minutes":
+            return self.meeting_minutes()
         if self.path in ("/api/storage/backup", "/api/storage/history/restore") or self.path.startswith("/api/storage/open/"):
             return self.storage_action()
         if self.path == "/api/workbench":
@@ -259,6 +261,30 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, result)
         except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
             return self.send_json(503, {"error": str(exc) if isinstance(exc, RuntimeError) else "無法產生通知 PDF，請檢查資料夾權限與 Edge。"})
+
+    def meeting_minutes(self):
+        if not self.valid_origin() or self.headers.get("X-Taike-Local") != "minutes":
+            return self.send_json(403, {"error": "請從本機工作台產生會議紀錄 PDF。"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if not 0 < length <= 4096:
+            return self.send_json(422, {"error": "無法讀取會議編號。"})
+        try:
+            payload = json.loads(self.rfile.read(length))
+            meeting_id = str(payload.get("id") or "")
+            snapshot = self.server.workbench.load()
+            state = snapshot.get("state") or {}
+            meeting = next((m for m in state.get("meetings", []) if m.get("id") == meeting_id), None)
+            if not meeting:
+                return self.send_json(404, {"error": "找不到這筆會議。"})
+            if meeting.get("status") not in ("active", "closed"):
+                return self.send_json(409, {"error": "只有已核准（執行中或已歸檔）的會議可以產生會議紀錄 PDF。"})
+            result = report_pdf.generate_minutes_pdf(state, meeting, self.server.workbench.directory / "會議紀錄PDF")
+            return self.send_json(200, result)
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            return self.send_json(503, {"error": str(exc) if isinstance(exc, RuntimeError) else "無法產生會議紀錄 PDF，請檢查資料夾權限與 Edge。"})
 
     def storage_action(self):
         host = f"127.0.0.1:{self.server.server_port}"

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import ai_service  # noqa: E402
+import report_pdf  # noqa: E402
 import start_workbench  # noqa: E402
 
 FAILED = []
@@ -102,6 +103,16 @@ def unit_tests():
             check("三語翻譯空白會退回", True)
     finally:
         ai_service.complete = original_complete
+
+    sample = {"id": "M-1", "title": "測試會議", "date": "2026-12-28", "owner": "ma", "version": 2, "status": "active",
+              "note": "一、會議資訊\n- 會議名稱：測試會議\n- 會議日期：2026-12-28\n- 地點／形式：公司／實體\n- 主持人：主管\n- 與會人員：馬邦德、鳳梨\n\n二、核心決議\n- 決議一：先測試\n\n三、待辦事項與期限\n- 馬邦德｜2026-12-30｜整理資料\n\n四、風險與待確認\n- 待確認風險",
+              "tasks": [{"title": "整理資料", "assignee": "ma", "due": "2026-12-30", "status": "open"},
+                        {"title": "寄通知", "assignee": "feng", "due": "2026-12-31", "status": "open"}]}
+    minutes = report_pdf.minutes_html(sample)
+    check("會議紀錄套版含四段與兩筆待辦", all(word in minutes for word in
+        ("一、會議資訊", "二、核心決議", "三、待辦事項與期限", "四、風險與待確認",
+         "決議一：先測試", "整理資料", "寄通知", "馬邦德", "鳳梨", "2026-12-31")))
+    check("一場會議多筆待辦都列進會議紀錄", minutes.count("整理資料") == 1 and minutes.count("寄通知") == 1)
 
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "啟動紀錄.log"

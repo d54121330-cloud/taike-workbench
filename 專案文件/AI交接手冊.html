@@ -175,34 +175,15 @@ gh release upload ai-v1 "交付\ai.zip" --clobber</code></pre>
   <li>私有儲存庫的 Release 只有協作者登入 GitHub 後能下載。</li>
 </ol>
 
-<h2>6. 新電腦還原步驟（別人拿到後照這 5 步）</h2>
+<h2>6. 下載就能用（3 步，不用裝 Python）</h2>
 <div class="box">
   <ol>
-    <li>下載程式：<code>git clone https://github.com/d54121330-cloud/taike-workbench.git</code>（需先被加為協作者；私有儲存庫）。</li>
-    <li>下載 AI：到 GitHub 儲存庫 Releases 下載 <code>ai-v1</code> 的 <code>ai.zip</code>（約 1.55 GB）。</li>
-    <li>安裝 AI：在專案根目錄執行 <code>python -B "專案文件\工具\安裝AI元件.py" --zip ai.zip</code>，再跑 <code>--check</code> 看四個路徑是否 OK。</li>
-    <li>裝套件並啟動：<code>python -m pip install -r requirements.txt</code>，雙擊 <code>啟動離線工作台.cmd</code>（或 <code>python -B start_workbench.py</code>），打開 <code>http://127.0.0.1:8768/</code>。</li>
-    <li>對齊資料：系統設定 → 回復預設資料。畫面、流程與模擬資料就會和原電腦一樣。</li>
+    <li>到 GitHub Releases 下載 <code>taike-workbench.zip</code>（約 1.6 GB，內含程式、<code>ai\</code> 與可攜版 <code>python\</code>）。</li>
+    <li>解壓縮。</li>
+    <li>打開解壓後的 <code>taike-workbench</code> 資料夾，雙擊 <code>啟動離線工作台.cmd</code>；瀏覽器會自動打開 <code>http://127.0.0.1:8768/</code>。</li>
   </ol>
 </div>
-<ol>
-  <li>安裝 GitHub Desktop 並登入（或用 <code>git clone https://github.com/d54121330-cloud/taike-workbench.git</code>）。</li>
-  <li>下載 Release 附件 <code>ai.zip</code>：
-    <pre><code>gh release download ai-v1 -R d54121330-cloud/taike-workbench -p ai.zip</code></pre>
-    也可以在 GitHub 網頁 Releases 頁直接點 <code>ai.zip</code> 下載。</li>
-  <li>安裝 AI 元件到專案根目錄（腳本已有路徑防護與下載進度）：
-    <pre><code>python -B "專案文件\工具\安裝AI元件.py" --zip ai.zip
-# 或直接給附件網址：python -B "專案文件\工具\安裝AI元件.py" --url "https://.../ai.zip"</code></pre>
-  </li>
-  <li>安裝 Python 套件與啟動：
-    <pre><code>python -m pip install -r requirements.txt
-python -B "專案文件\工具\安裝AI元件.py" --check      # 確認四個 AI 路徑都存在
-python -B "專案文件\開發與驗收\自我測試.py"           # 應通過、結束碼 0
-python -B start_workbench.py                         # 或雙擊 啟動離線工作台.cmd</code></pre>
-  </li>
-  <li>瀏覽器開 <code>http://127.0.0.1:8768/</code>；第一次啟動會建立 <code>本機資料\workbench.sqlite3</code>，可在「系統設定 → 回復預設資料」還原一組乾淨的模擬資料。</li>
-  <li>若只需要做表單與規則流程，<code>ai\</code> 不存在也能開工作台；只是 AI 摘要／錄音轉錄／AI 起草會顯示模型未備妥。</li>
-</ol>
+<p class="small">想一起改程式的人：用 GitHub Desktop Clone 儲存庫或 Fork（見 README「協作方式」），改完送 Pull Request。自己補 AI 元件（不安裝完整包）：<code>python -B "專案文件\工具\安裝AI元件.py" --zip ai.zip</code> 再 <code>--check</code>。</p>
 <div class="box warn">
   <strong>照做之後仍不會和原電腦一樣的 3 件事</strong>
   <ol>
