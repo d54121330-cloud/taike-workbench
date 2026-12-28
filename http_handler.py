@@ -38,13 +38,15 @@ class Handler(BaseHTTPRequestHandler):
         return {"database": store.directory, "attachments": store.attachments, "samples":ROOT / "模擬資料",
                 "backups": store.directory / "備份", "notices": store.directory / "通知PDF"}
 
-    def send(self,status,mime,body):
+    def send(self,status,mime,body,headers=None):
         self.send_response(status)
         self.send_header("Content-Type",mime)
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -273,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def meeting_minutes(self):
         if not self.valid_origin() or self.headers.get("X-Taike-Local") != "minutes":
-            return self.send_json(403, {"error": "請從本機工作台產生會議紀錄 PDF。"})
+            return self.send_json(403, {"error": "請從本機工作台下載會議紀錄 PDF。"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -283,17 +285,23 @@ class Handler(BaseHTTPRequestHandler):
         try:
             payload = json.loads(self.rfile.read(length))
             meeting_id = str(payload.get("id") or "")
+            lang = payload.get("lang") if payload.get("lang") in ("zh", "en", "ja") else "zh"
             snapshot = self.server.workbench.load()
             state = snapshot.get("state") or {}
             meeting = next((m for m in state.get("meetings", []) if m.get("id") == meeting_id), None)
             if not meeting:
                 return self.send_json(404, {"error": "找不到這筆會議。"})
-            if meeting.get("status") not in ("active", "closed"):
-                return self.send_json(409, {"error": "只有已核准（執行中或已歸檔）的會議可以產生會議紀錄 PDF。"})
-            result = report_pdf.generate_minutes_pdf(state, meeting, self.server.workbench.directory / "會議紀錄PDF")
-            return self.send_json(200, result)
+            if not str(meeting.get("note") or "").strip():
+                return self.send_json(409, {"error": "這場會議還沒有會議紀要，無法產生會議紀錄 PDF。"})
+            if lang in ("en", "ja") and not all((meeting.get("translations") or {}).get(key) for key in ("zh", "en", "ja")):
+                return self.send_json(409, {"error": "請先完成三語版本，再下載英文或日文版 PDF。"})
+            cache_dir = self.server.workbench.directory / "翻譯快取"
+            result = report_pdf.minutes_pdf(meeting, lang, cache_dir)
+            from urllib.parse import quote
+            disposition = "attachment; filename=\"minutes.pdf\"; filename*=UTF-8''" + quote(result["name"])
+            return self.send(200, "application/pdf", result["data"], {"Content-Disposition": disposition})
         except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
-            return self.send_json(503, {"error": str(exc) if isinstance(exc, RuntimeError) else "無法產生會議紀錄 PDF，請檢查資料夾權限與 Edge。"})
+            return self.send_json(503, {"error": str(exc) if isinstance(exc, RuntimeError) else "無法產生會議紀錄 PDF，請稍後再試或檢查網路與 Edge。"})
 
     def storage_action(self):
         host = f"127.0.0.1:{self.server.server_port}"

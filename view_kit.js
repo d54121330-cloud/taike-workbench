@@ -32,7 +32,7 @@
   })[char]);
   const marker = (t, tone) => `<span class="badge ${tone}">${escape(t)}</span>`;
   const connection = (a, b) => a + " 的待辦・" + b;
-  const button = (caption, action, options = {}) => `<button type="button" class="button ${options.kind || "secondary"}" data-do="${action}"${options.id ? ` data-id="${escape(options.id)}"` : ""}${options.meeting ? ` data-meeting="${escape(options.meeting)}"` : ""}>${options.icon ? icon(options.icon,true) : ""}${escape(caption)}</button>`;
+  const button = (caption, action, options = {}) => `<button type="button" class="button ${options.kind || "secondary"}" data-do="${action}"${options.id ? ` data-id="${escape(options.id)}"` : ""}${options.meeting ? ` data-meeting="${escape(options.meeting)}"` : ""}${options.lang ? ` data-lang="${escape(options.lang)}"` : ""}>${options.icon ? icon(options.icon,true) : ""}${escape(caption)}</button>`;
   const linkButton = (caption, action, id, meeting) => button(caption,action,{kind:"inline",id,meeting});
   const info = (title, content, id = "") => `<section class="panel"${id ? ` id="${id}"` : ""}><div class="panel-header"><h2>${escape(title)}</h2></div>${content}</section>`;
   const heroView = ({ title, copy = "", actions = "" }) => `<header class="hero"><div class="hero-copy"><h1>${escape(title)}</h1>${copy ? `<p>${escape(copy)}</p>` : ""}</div>${actions ? `<div class="hero-actions">${actions}</div>` : ""}</header>`;

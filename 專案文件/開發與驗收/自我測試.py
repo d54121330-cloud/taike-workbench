@@ -113,6 +113,19 @@ def unit_tests():
         ("一、會議資訊", "二、核心決議", "三、待辦事項與期限", "四、風險與待確認",
          "決議一：先測試", "整理資料", "寄通知", "馬邦德", "鳳梨", "2026-12-31")))
     check("一場會議多筆待辦都列進會議紀錄", minutes.count("整理資料") == 1 and minutes.count("寄通知") == 1)
+    original_translate = ai_service.translate_lines
+    try:
+        ai_service.translate_lines = lambda lines, lang: [f"{lang}:{line}" for line in lines]
+        english = report_pdf.minutes_html(sample, lang="en")
+        check("英文會議紀錄欄位與待辦全部翻譯", all(x in english for x in
+            ("Meeting Information", "Key Decisions (Summary)", "Action Items and Due Dates",
+             "en:測試會議", "en:整理資料", "en:寄通知", "en:決議一：先測試", "Ma Bangde")))
+        japanese = report_pdf.minutes_html(sample, lang="ja")
+        check("日文會議紀錄欄位與待辦全部翻譯", all(x in japanese for x in
+            ("会議情報", "主要な決定事項（要約）", "アクションアイテムと期限",
+             "ja:測試會議", "ja:整理資料", "ja:寄通知", "ja:決議一：先測試")))
+    finally:
+        ai_service.translate_lines = original_translate
 
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "啟動紀錄.log"

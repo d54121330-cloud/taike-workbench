@@ -529,14 +529,45 @@
       finally { busy = false; }
     }
     else if (kind === "meeting-minutes") {
+      const lang = action.dataset.lang || "zh";
+      const meetingItem = M.find(state.meetings, id);
+      if (!meetingItem) return;
+      const langLabel = {zh:"繁中", en:"English", ja:"日本語"}[lang] || lang;
+      const filename = `會議紀錄_${String(meetingItem.title || "會議").replace(/[\\/:*?"<>|]/g, "_")}_v${meetingItem.version || 1}_${langLabel}.pdf`;
+      let handle = null;
+      if (window.showSaveFilePicker) {
+        try {
+          handle = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: "PDF 文件", accept: { "application/pdf": [".pdf"] } }] });
+        } catch (error) {
+          if (error.name === "AbortError") return; // 使用者按取消，不存檔
+          handle = null;
+        }
+      }
       busy = true;
+      showToast(lang === "zh" ? "正在產生會議紀錄 PDF…" : "正在翻譯並產生 PDF（約 10～30 秒）…");
       try {
-        const response = await fetch("/api/meeting/minutes",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"minutes"},body:JSON.stringify({id})});
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "無法產生會議紀錄 PDF。");
-        showToast("會議紀錄 PDF 已存到 本機資料\\會議紀錄PDF");
-      } catch (error) { showToast(error.message); }
-      finally { busy = false; }
+        const response = await fetch("/api/meeting/minutes",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"minutes"},body:JSON.stringify({id, lang})});
+        if (!response.ok) {
+          const problem = await response.json().catch(() => ({}));
+          throw new Error(problem.error || "無法產生會議紀錄 PDF。");
+        }
+        const blob = await response.blob();
+        if (handle) {
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          showToast("已儲存會議紀錄 PDF");
+        } else {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast("已下載到瀏覽器預設下載資料夾：" + filename);
+        }
+      } catch (error) {
+        if (handle?.remove) { try { await handle.remove(); } catch { /* ignore */ } }
+        showToast(error.message);
+      } finally { busy = false; }
     }
     else if (kind === "meeting-sent") noticeForm(id);
     else if (kind === "meeting-new" || kind === "meeting-edit") editMeeting(id);

@@ -198,62 +198,213 @@ def _parse_note_sections(note):
             "found": bool(sections["info"] or sections["decisions"] or sections["risks"])}
 
 
-def minutes_html(meeting, today=None):
-    """公司會議紀錄套版：會議資訊、核心決議（摘要）、待辦事項與期限、風險與待確認。"""
+MINUTES_LABELS = {
+    "zh": {
+        "kicker": "臺科電公司會議紀錄", "title": "會議紀錄",
+        "s1": "一、會議資訊", "s2": "二、核心決議（摘要）", "s3": "三、待辦事項與期限", "s4": "四、風險與待確認",
+        "fields": ["會議名稱", "會議日期", "地點／形式", "主持人", "與會人員", "紀錄"],
+        "no": "編號", "task": "待辦事項", "owner": "執行者", "due": "期限", "none": "—",
+        "no_tasks": "這場會議沒有待辦。", "lang": "繁中",
+    },
+    "en": {
+        "kicker": "Taike Electric — Meeting Minutes", "title": "Meeting Minutes",
+        "s1": "1. Meeting Information", "s2": "2. Key Decisions (Summary)",
+        "s3": "3. Action Items and Due Dates", "s4": "4. Risks and Open Items",
+        "fields": ["Meeting Title", "Meeting Date", "Location / Format", "Chair", "Attendees", "Minutes by"],
+        "no": "No.", "task": "Action Item", "owner": "Owner", "due": "Due Date", "none": "—",
+        "no_tasks": "No action items for this meeting.", "lang": "English",
+    },
+    "ja": {
+        "kicker": "台科電 会議録", "title": "会議録",
+        "s1": "1. 会議情報", "s2": "2. 主要な決定事項（要約）",
+        "s3": "3. アクションアイテムと期限", "s4": "4. リスク・要確認事項",
+        "fields": ["会議名", "開催日", "場所／形式", "議長", "出席者", "記録"],
+        "no": "番号", "task": "アクションアイテム", "owner": "担当者", "due": "期限", "none": "—",
+        "no_tasks": "この会議のアクションアイテムはありません。", "lang": "日本語",
+    },
+}
+PEOPLE_I18N = {
+    "en": {"ma": "Ma Bangde", "feng": "Feng Li", "manager": "Manager"},
+    "ja": {"ma": "馬邦徳", "feng": "鳳梨", "manager": "管理者"},
+}
+
+
+def _minutes_base(meeting):
+    """整理繁中結構：會議資訊、核心決議、待辦、風險。"""
     parsing = _parse_note_sections(meeting.get("note"))
     info = parsing["info"]
-    decisions = parsing["decisions"] or ([l.strip().lstrip("-*• ").strip() for l in str(meeting.get("note") or "").splitlines() if l.strip()] if not parsing["found"] else [])
+    note_lines = [l.strip().lstrip("-*• ").strip() for l in str(meeting.get("note") or "").splitlines() if l.strip()]
+    decisions = parsing["decisions"] or (note_lines if not parsing["found"] else [])
     risks = parsing["risks"] if parsing["found"] else []
-    owner = PEOPLE.get(meeting.get("owner"), (meeting.get("owner") or "—", ""))[0]
-    info_rows = [
-        ("會議名稱", meeting.get("title") or info.get("會議名稱") or "—"),
-        ("會議日期", meeting.get("date") or info.get("會議日期") or "—"),
-        ("地點／形式", info.get("地點／形式") or info.get("地點") or info.get("形式") or "—"),
-        ("主持人", info.get("主持人") or info.get("主席") or "—"),
-        ("與會人員", info.get("與會者") or info.get("與會人員") or "—"),
-        ("紀錄", owner),
-    ]
-    info_html = "".join(f'<tr><th scope="row">{_esc(k)}</th><td>{_esc(v)}</td></tr>' for k, v in info_rows)
-    decisions_html = "".join(f"<li>{_esc(item)}</li>" for item in decisions) or "<li>—</li>"
-    risks_html = "".join(f"<li>{_esc(item)}</li>" for item in risks) or "<li>—</li>"
+    owner_key = meeting.get("owner")
+    owner_name = PEOPLE.get(owner_key, (owner_key or "—", ""))[0]
     tasks = [t for t in meeting.get("tasks", []) if t.get("status") != "planned"] or list(meeting.get("tasks", []))
+    return {
+        "title": meeting.get("title") or info.get("會議名稱") or "—",
+        "date": meeting.get("date") or info.get("會議日期") or "—",
+        "place": info.get("地點／形式") or info.get("地點") or info.get("形式") or "—",
+        "chair": info.get("主持人") or info.get("主席") or "—",
+        "attendees": info.get("與會者") or info.get("與會人員") or "—",
+        "owner": owner_name, "owner_key": owner_key,
+        "decisions": decisions, "risks": risks,
+        "tasks": [{"title": t.get("title") or "—", "assignee": PEOPLE.get(t.get("assignee"), (t.get("assignee") or "—", ""))[0],
+                   "assignee_key": t.get("assignee"), "due": t.get("due") or "—"} for t in tasks],
+    }
+
+
+def _minutes_localized(meeting, lang, cache_dir=None):
+    base = _minutes_base(meeting)
+    if lang == "zh":
+        return base
+    payload = {
+        "title": base["title"], "place": base["place"], "chair": base["chair"], "attendees": base["attendees"],
+        "decisions": base["decisions"], "risks": base["risks"], "tasks": [t["title"] for t in base["tasks"]],
+    }
+    flatten = []
+    slots = []
+    preset = {}
+    none_word = {"en": "None", "ja": "なし"}.get(lang, "—")
+    name_map = {"en": {"馬邦德": "Ma Bangde", "鳳梨": "Feng Li", "主管": "Manager"},
+                "ja": {"馬邦德": "馬邦徳", "鳳梨": "鳳梨", "主管": "管理者"}}.get(lang, {})
+
+    def local_names(text):
+        for source, target in name_map.items():
+            text = text.replace(source, target)
+        return text.replace("、", ", ") if lang == "en" else text
+
+    def needs_translation(text):
+        return any("\u4e00" <= ch <= "\u9fff" for ch in text)
+
+    name_targets = set(name_map.values())
+
+    def is_localized(text):
+        if not needs_translation(text):
+            return True
+        tokens = [t.strip() for t in re.split(r"[、,，/／]", text) if t.strip()]
+        return bool(tokens) and all(t in name_targets for t in tokens)
+
+    for key in ("title", "place", "chair", "attendees"):
+        if payload[key] and payload[key] != "—":
+            value = local_names(payload[key])
+            if is_localized(value):
+                preset[(key, None)] = value
+            else:
+                slots.append((key, None)); flatten.append(value)
+    for key in ("decisions", "risks"):
+        for i, value in enumerate(payload[key]):
+            if value == "無":
+                preset[(key, i)] = none_word
+                continue
+            if value == "—":
+                continue
+            value = local_names(value)
+            if is_localized(value):
+                preset[(key, i)] = value
+            else:
+                slots.append((key, i)); flatten.append(value)
+    for i, value in enumerate(payload["tasks"]):
+        value = local_names(value)
+        if is_localized(value):
+            preset[("tasks", i)] = value
+        else:
+            slots.append(("tasks", i)); flatten.append(value)
+    cache_file = None
+    if cache_dir:
+        import hashlib, json as _json
+        material = _json.dumps([lang, payload], ensure_ascii=False, sort_keys=True).encode("utf-8")
+        cache_dir = Path(cache_dir); cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_file = cache_dir / f"minutes-{lang}-{hashlib.sha1(material).hexdigest()[:16]}.json"
+        if cache_file.is_file():
+            try:
+                import json as _json2
+                return _json2.loads(cache_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+    import ai_service
+    translated = ai_service.translate_lines(flatten, lang)
+    result = {"title": base["title"], "date": base["date"], "place": base["place"], "chair": base["chair"],
+              "attendees": base["attendees"], "owner": base["owner"], "owner_key": base["owner_key"],
+              "decisions": list(base["decisions"]), "risks": list(base["risks"]),
+              "tasks": [dict(t) for t in base["tasks"]]}
+    for (key, index), value in zip(slots, translated):
+        if index is None:
+            result[key] = value
+        elif key == "tasks":
+            result["tasks"][index]["title"] = value
+        else:
+            result[key][index] = value
+    for (key, index), value in preset.items():
+        if index is None:
+            result[key] = value
+        elif key == "tasks":
+            result["tasks"][index]["title"] = value
+        else:
+            result[key][index] = value
+    names = PEOPLE_I18N.get(lang, {})
+    result["owner"] = names.get(base["owner_key"], base["owner"])
+    for task in result["tasks"]:
+        task["assignee"] = names.get(task.get("assignee_key"), task.get("assignee") or "—")
+    if cache_file:
+        import json as _json3
+        cache_file.write_text(_json3.dumps(result, ensure_ascii=False), encoding="utf-8")
+    return result
+
+
+def minutes_html(meeting, today=None, lang="zh", cache_dir=None):
+    """公司會議紀錄套版（繁中／英文／日文）：會議資訊、核心決議、待辦表、風險。"""
+    labels = MINUTES_LABELS.get(lang, MINUTES_LABELS["zh"])
+    data = _minutes_localized(meeting, lang, cache_dir)
+    info_html = "".join(f'<tr><th scope="row">{_esc(k)}</th><td>{_esc(v)}</td></tr>'
+                        for k, v in zip(labels["fields"],
+                                        [data["title"], data["date"], data["place"], data["chair"], data["attendees"], data["owner"]]))
+    decisions_html = "".join(f"<li>{_esc(item)}</li>" for item in data["decisions"]) or f"<li>{_esc(labels['none'])}</li>"
+    risks_html = "".join(f"<li>{_esc(item)}</li>" for item in data["risks"]) or f"<li>{_esc(labels['none'])}</li>"
     task_rows = "".join(
         f'<tr><td class="nowrap">{index}</td><td>{_esc(t.get("title"))}</td>'
-        f'<td class="nowrap">{_esc(PEOPLE.get(t.get("assignee"), (t.get("assignee") or "—", ""))[0])}</td>'
-        f'<td class="nowrap">{_esc(t.get("due") or "待確認")}</td></tr>'
-        for index, t in enumerate(tasks, 1)) or '<tr><td colspan="4" class="empty">這場會議沒有待辦。</td></tr>'
+        f'<td class="nowrap">{_esc(t.get("assignee") or labels["none"])}</td>'
+        f'<td class="nowrap">{_esc(t.get("due") or labels["none"])}</td></tr>'
+        for index, t in enumerate(data["tasks"], 1)) or f'<tr><td colspan="4" class="empty">{_esc(labels["no_tasks"])}</td></tr>'
+    if lang == "en":
+        foot = (f"Meeting ID: {meeting.get('id')} &middot; Version {meeting.get('version') or 1} &middot; Generated: {_now()} &middot; "
+                "Produced by Taike Workbench using the company minutes template; please verify before official sign-off.")
+    elif lang == "ja":
+        foot = (f"会議番号：{meeting.get('id')} ・ 第 {meeting.get('version') or 1} 版 ・ 作成日時：{_now()} ・ "
+                "本会議録は台科電ワークベンチが会社の会議録テンプレートで作成しました。正式承認前に内容をご確認ください。")
+    else:
+        foot = (f"會議編號：{meeting.get('id')} ・ 第 {meeting.get('version') or 1} 版 ・ 產生時間：{_now()} ・ "
+                "本紀錄依公司會議紀錄套版由臺科電工作台產生，正式送簽前請確認內容。")
     return f"""<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
-<title>會議紀錄－{_esc(meeting.get("title"))}</title><style>{CSS}
+<title>{_esc(labels['title'])}－{_esc(data['title'])}</title><style>{CSS}
 table.info {{ margin: 4px 0 10px; }}
-table.info th {{ width: 20%; background: #f2f7f4; }}
+table.info th {{ width: 22%; background: #f2f7f4; }}
 ul.plain {{ margin: 4px 0 10px; padding-left: 22px; }}
 ul.plain li {{ margin: 4px 0; }}
 </style></head><body>
-<p class="kicker">臺科電公司會議紀錄</p>
-<h1>{_esc(meeting.get("title"))}</h1>
-<h2>一、會議資訊</h2>
+<p class="kicker">{_esc(labels['kicker'])}</p>
+<h1>{_esc(data['title'])}</h1>
+<h2>{_esc(labels['s1'])}</h2>
 <table class="info"><tbody>{info_html}</tbody></table>
-<h2>二、核心決議（摘要）</h2>
+<h2>{_esc(labels['s2'])}</h2>
 <ul class="plain">{decisions_html}</ul>
-<h2>三、待辦事項與期限</h2>
-<table><thead><tr><th style="width:8%">編號</th><th>待辦事項</th><th style="width:16%">執行者</th><th style="width:18%">期限</th></tr></thead>
+<h2>{_esc(labels['s3'])}</h2>
+<table><thead><tr><th style="width:8%">{_esc(labels['no'])}</th><th>{_esc(labels['task'])}</th><th style="width:16%">{_esc(labels['owner'])}</th><th style="width:18%">{_esc(labels['due'])}</th></tr></thead>
 <tbody>{task_rows}</tbody></table>
-<h2>四、風險與待確認</h2>
+<h2>{_esc(labels['s4'])}</h2>
 <ul class="plain">{risks_html}</ul>
-<p class="foot">會議編號：{_esc(meeting.get("id"))} ・ 第 {_esc(meeting.get("version") or 1)} 版 ・ 產生時間：{_now()} ・ 本紀錄依公司會議紀錄套版由臺科電工作台產生，正式送簽前請確認內容。</p>
+<p class="foot">{foot}</p>
 </body></html>"""
 
 
-def generate_minutes_pdf(state, meeting, base_dir):
-    """把一場會議套進公司會議紀錄套版，產生一份 PDF。"""
-    folder = Path(base_dir)
-    if folder.name == "本機資料":
-        folder = folder / "會議紀錄PDF"
-    folder.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    filename = f"會議紀錄_{_safe_name(meeting.get('title'))}_{stamp}.pdf"
-    _render(minutes_html(meeting), folder / filename)
-    return {"name": filename, "path": str(folder / filename)}
+def minutes_pdf(meeting, lang="zh", cache_dir=None):
+    """產生會議紀錄 PDF（回傳建議檔名與 bytes；不自動寫入資料夾）。"""
+    labels = MINUTES_LABELS.get(lang, MINUTES_LABELS["zh"])
+    html_text = minutes_html(meeting, lang=lang, cache_dir=cache_dir)
+    with tempfile.TemporaryDirectory(prefix="taike-minutes-") as folder:
+        output = Path(folder) / "minutes.pdf"
+        _render(html_text, output)
+        data = output.read_bytes()
+    filename = f"會議紀錄_{_safe_name(meeting.get('title'))}_v{meeting.get('version') or 1}_{labels['lang']}.pdf"
+    return {"name": filename, "data": data}
 
 
 def generate_meeting_pdfs(state, meeting, base_dir):
