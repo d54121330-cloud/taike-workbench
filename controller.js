@@ -485,7 +485,7 @@
       if (!localServer) return say("本機 AI 未連線，請自行填寫英日文。");
       if (zh.length > 3500) return say("AI 翻譯最多 3,500 字；請分成幾段處理。");
       action.disabled = true;
-      say("正在用本機 AI 產生英日文草稿，約需 10～30 秒…");
+      say("正在用本機 AI 產生英日文草稿（四段套版＋待辦），約需 40～70 秒…");
       try {
         const response = await fetch("/api/translate",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"translate"},body:JSON.stringify({text: zh})});
         const result = await response.json();

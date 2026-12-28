@@ -95,7 +95,9 @@ def unit_tests():
             "会議で納期を確認しました。" if "natural Japanese" in prompt
             else "The meeting confirms the delivery date.")
         translated = ai_service.translate_note("會議確認交期。")
-        check("三語翻譯回傳英日文", translated.get("en", "").startswith("The meeting") and "納期" in translated.get("ja", ""))
+        check("三語翻譯回傳英日套版", "1. Meeting Information" in translated.get("en", "")
+              and "The meeting confirms" in translated.get("en", "")
+              and "1. 会議情報" in translated.get("ja", "") and "納期" in translated.get("ja", ""))
         try:
             ai_service.translate_note("")
             check("三語翻譯空白會退回", False)
@@ -124,6 +126,17 @@ def unit_tests():
         check("日文會議紀錄欄位與待辦全部翻譯", all(x in japanese for x in
             ("会議情報", "主要な決定事項（要約）", "アクションアイテムと期限",
              "ja:測試會議", "ja:整理資料", "ja:寄通知", "ja:決議一：先測試")))
+        note_en = report_pdf.translate_minutes_text(sample["note"], "en")
+        check("三語套版翻譯沒有 Markdown 符號", all(bad not in note_en for bad in ("###", "**", "---")))
+        check("三語套版翻譯含四段與待辦", all(x in note_en for x in
+            ("1. Meeting Information", "2. Key Decisions (Summary)", "3. Action Items and Due Dates",
+             "4. Risks and Open Items", "en:整理資料", "Ma Bangde | 2026-12-30 |")))
+        parsed = report_pdf._parse_template(note_en, "en")
+        check("儲存的英文三語版本可直接排成 PDF", parsed and parsed["title"] == "en:測試會議"
+              and parsed["tasks"][0]["title"] == "en:整理資料" and parsed["decisions"][0] == "en:決議一：先測試")
+        note_ja = report_pdf.translate_minutes_text(sample["note"], "ja")
+        check("日文三語套版翻譯含四段與待辦", all(x in note_ja for x in
+            ("1. 会議情報", "3. アクションアイテムと期限", "ja:整理資料")))
     finally:
         ai_service.translate_lines = original_translate
 

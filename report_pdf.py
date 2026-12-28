@@ -195,7 +195,7 @@ def _parse_note_sections(note):
                 info[key.strip()] = value.strip()
                 break
     return {"info": info, "decisions": sections["decisions"], "risks": sections["risks"],
-            "found": bool(sections["info"] or sections["decisions"] or sections["risks"])}
+            "tasks": sections["tasks"], "found": bool(sections["info"] or sections["decisions"] or sections["risks"])}
 
 
 MINUTES_LABELS = {
@@ -252,10 +252,67 @@ def _minutes_base(meeting):
     }
 
 
+def _parse_template(text, lang):
+    """讀取三語版本裡已存好的英文／日文公司套版文字，轉成 PDF 用的結構；不是套版格式就回 None。"""
+    labels = MINUTES_LABELS.get(lang)
+    if not labels or not str(text or "").strip():
+        return None
+    keywords = {
+        "en": {"info": ("meeting information",), "decisions": ("key decisions", "summary"),
+               "tasks": ("action items",), "risks": ("risks", "open items")},
+        "ja": {"info": ("会議情報",), "decisions": ("主要な決定事項", "要約"),
+               "tasks": ("アクションアイテム",), "risks": ("リスク", "要確認")},
+    }[lang]
+    sections = {"info": [], "decisions": [], "tasks": [], "risks": []}
+    current = None
+    for raw in str(text).splitlines():
+        line = raw.strip()
+        heading = re.match(r"^\s*(?:\d+|[IVX]+|[一二三四])[\.、\)]?\s*(.+)", line)
+        if heading:
+            title = heading.group(1).lower()
+            matched = next((key for key, words in keywords.items() if any(word in title for word in words)), None)
+            if matched:
+                current = matched
+                continue
+        if current:
+            body = line.lstrip("-*• ").strip()
+            if body:
+                sections[current].append(body)
+    if not sections["info"] or not sections["decisions"]:
+        return None
+    fields = labels["fields"]
+    info_values = [labels["none"]] * len(fields)
+    for line in sections["info"]:
+        for sep in (":", "："):
+            if sep in line:
+                key, value = line.split(sep, 1)
+                key = key.strip().lower()
+                for index, field in enumerate(fields):
+                    if key == field.lower():
+                        info_values[index] = value.strip()
+                break
+    tasks = []
+    for line in sections["tasks"]:
+        parts = re.split(r"\s*[|｜]\s*", line)
+        if len(parts) >= 3:
+            tasks.append({"assignee": parts[0], "due": parts[1], "title": "｜".join(parts[2:])})
+        else:
+            tasks.append({"assignee": labels["none"], "due": labels["none"], "title": line})
+    return {
+        "title": info_values[0], "date": info_values[1], "place": info_values[2],
+        "chair": info_values[3], "attendees": info_values[4], "owner": info_values[5],
+        "decisions": sections["decisions"], "risks": sections["risks"], "tasks": tasks,
+    }
+
+
 def _minutes_localized(meeting, lang, cache_dir=None):
     base = _minutes_base(meeting)
     if lang == "zh":
         return base
+    saved = str((meeting.get("translations") or {}).get(lang) or "")
+    parsed = _parse_template(saved, lang)
+    if parsed:
+        return parsed
     payload = {
         "title": base["title"], "place": base["place"], "chair": base["chair"], "attendees": base["attendees"],
         "decisions": base["decisions"], "risks": base["risks"], "tasks": [t["title"] for t in base["tasks"]],
@@ -348,6 +405,100 @@ def _minutes_localized(meeting, lang, cache_dir=None):
         import json as _json3
         cache_file.write_text(_json3.dumps(result, ensure_ascii=False), encoding="utf-8")
     return result
+
+
+def translate_minutes_text(zh_text, lang):
+    """把繁中公司套版會議紀錄翻成乾淨的英文／日文套版文字（三語版本對話框用；不用 Markdown）。"""
+    labels = MINUTES_LABELS.get(lang)
+    if not labels or lang == "zh":
+        raise ValueError
+    parsing = _parse_note_sections(zh_text)
+    info = parsing["info"]
+    note_lines = [l.strip().lstrip("-*• ").strip() for l in str(zh_text or "").splitlines() if l.strip()]
+    decisions = parsing["decisions"] or (note_lines if not parsing["found"] else [])
+    risks = parsing["risks"] or []
+    tasks = []
+    for line in parsing["tasks"]:
+        parts = re.split(r"\s*[｜|]\s*", line)
+        if len(parts) >= 3:
+            tasks.append({"owner": parts[0], "due": parts[1], "title": "｜".join(parts[2:])})
+        else:
+            tasks.append({"owner": labels["none"], "due": labels["none"], "title": line})
+    fields = [info.get("會議名稱") or labels["none"], info.get("會議日期") or labels["none"],
+              info.get("地點／形式") or info.get("地點") or info.get("形式") or labels["none"],
+              info.get("主持人") or info.get("主席") or labels["none"],
+              info.get("與會者") or info.get("與會人員") or labels["none"],
+              info.get("紀錄") or labels["none"]]
+    name_map = {"en": {"馬邦德": "Ma Bangde", "鳳梨": "Feng Li", "主管": "Manager"},
+                "ja": {"馬邦德": "馬邦徳", "鳳梨": "鳳梨", "主管": "管理者"}}[lang]
+    none_word = {"en": "None", "ja": "なし"}[lang]
+
+    def local_names(value):
+        for source, target in name_map.items():
+            value = value.replace(source, target)
+        return value.replace("、", ", ") if lang == "en" else value
+
+    targets = set(name_map.values())
+
+    def is_localized(value):
+        if not any("\u4e00" <= ch <= "\u9fff" for ch in value):
+            return True
+        tokens = [t.strip() for t in re.split(r"[、,，/／]", value) if t.strip()]
+        return bool(tokens) and all(t in targets for t in tokens)
+
+    flat, slots, preset = [], [], {}
+
+    def add(key, index, value):
+        if not value or value == "—":
+            preset[(key, index)] = labels["none"]; return
+        if value == "無":
+            preset[(key, index)] = none_word; return
+        value = local_names(value)
+        if is_localized(value):
+            preset[(key, index)] = value
+        else:
+            slots.append((key, index)); flat.append(value)
+
+    for index, value in enumerate(fields):
+        add("fields", index, value)
+    for index, value in enumerate(decisions):
+        add("decisions", index, value)
+    for index, value in enumerate(risks):
+        add("risks", index, value)
+    for index, task in enumerate(tasks):
+        for key in ("owner", "due", "title"):
+            add("tasks." + key, index, task[key])
+    translated = []
+    if flat:
+        import ai_service
+        translated = ai_service.translate_lines(flat, lang)
+    out_fields = list(fields); out_decisions = list(decisions); out_risks = list(risks)
+    out_tasks = [dict(t) for t in tasks]
+    for (key, index), value in zip(slots, translated):
+        if key == "fields": out_fields[index] = value
+        elif key == "decisions": out_decisions[index] = value
+        elif key == "risks": out_risks[index] = value
+        else:
+            out_tasks[index][key.split(".", 1)[1]] = value
+    for (key, index), value in preset.items():
+        if key == "fields": out_fields[index] = value
+        elif key == "decisions": out_decisions[index] = value
+        elif key == "risks": out_risks[index] = value
+        else:
+            out_tasks[index][key.split(".", 1)[1]] = value
+    sep = ": " if lang == "en" else "："
+    lines = [labels["s1"]]
+    lines += [f"- {field}{sep}{value}" for field, value in zip(labels["fields"], out_fields)]
+    lines += ["", labels["s2"]]
+    lines += [f"- {value}" for value in out_decisions] or [f"- {none_word}"]
+    lines += ["", labels["s3"]]
+    if out_tasks:
+        lines += [f"- {t['owner']} | {t['due']} | {t['title']}" for t in out_tasks]
+    else:
+        lines += [f"- {labels['no_tasks']}"]
+    lines += ["", labels["s4"]]
+    lines += [f"- {value}" for value in out_risks] or [f"- {none_word}"]
+    return "\n".join(lines)
 
 
 def minutes_html(meeting, today=None, lang="zh", cache_dir=None):
