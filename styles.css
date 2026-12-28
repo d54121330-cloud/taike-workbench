@@ -176,7 +176,7 @@ a { color: var(--primary); text-decoration: none; }
   border-bottom: 2px solid var(--ink);
 }
 .topbar::before {
-  content: "TAIKE WORKBENCH / OFFLINE v1.1";
+  content: "TAIKE WORKBENCH / OFFLINE";
   margin-right: auto; font-family: var(--font-mono); font-size: .72rem;
   letter-spacing: .16em; color: var(--muted); white-space: nowrap;
 }
