@@ -196,11 +196,11 @@ def ensure_ai(root=ROOT, components="all", ask=False, base_url=BASE_URL):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--components", choices=["all", "text", "speech", "skip"], default="all")
+    parser.add_argument("--components", choices=["all", "text", "speech", "skip"], default=None)
     parser.add_argument("--ask", action="store_true")
     args = parser.parse_args()
     try:
-        if args.ask:
+        if args.ask or args.components is None:
             ensure_ai(ROOT, ask=True)
         else:
             ensure_ai(ROOT, components=args.components)
