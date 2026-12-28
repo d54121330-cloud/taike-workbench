@@ -1,10 +1,15 @@
 """本機 AI 服務：規範回答檢查、文字生成、語音轉錄、會議整理、OCR。"""
+import atexit
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import urllib.request
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -142,16 +147,128 @@ def generate_reply(snapshot, payload):
     return {"reply":reply,"mode":"draft"}
 
 
-def complete(prompt, limit=256):
+_llama = {"proc": None, "port": None}
+_llama_lock = threading.Lock()
+_llama_request_lock = threading.Lock()
+_LLAMA_PIDFILE = Path(tempfile.gettempdir()) / "taike-llama-server.json"
+
+
+def _stop_stale_llama():
+    """清掉上次異常結束留下的 llama-server（只殺 llama-server.exe，避免重複佔記憶體）。"""
+    try:
+        info = json.loads(_LLAMA_PIDFILE.read_text(encoding="utf-8"))
+        pid = int(info.get("pid", 0))
+    except (OSError, ValueError, TypeError):
+        return
+    if pid > 0:
+        try:
+            listing = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, timeout=10,
+                                     creationflags=subprocess.CREATE_NO_WINDOW).stdout.decode("mbcs", "ignore")
+            if "llama-server" in listing.lower():
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        _LLAMA_PIDFILE.unlink()
+    except OSError:
+        pass
+
+
+def _stop_llama_server():
+    proc = _llama.get("proc")
+    _llama["proc"] = None
+    _llama["port"] = None
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    try:
+        _LLAMA_PIDFILE.unlink()
+    except OSError:
+        pass
+
+
+def _llama_server_port():
+    """常駐 llama-server：第一次呼叫才啟動，之後模型不用每次重載。"""
+    proc = _llama.get("proc")
+    if proc is not None and proc.poll() is None:
+        return _llama["port"]
+    with _llama_lock:
+        proc = _llama.get("proc")
+        if proc is not None and proc.poll() is None:
+            return _llama["port"]
+        exe = ROOT / "ai" / "llama-server.exe"
+        if not exe.is_file() or not (ROOT / "ai" / "model.gguf").is_file():
+            raise FileNotFoundError("llama-server")
+        _stop_stale_llama()
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        proc = subprocess.Popen(
+            [str(exe), "--offline", "-m", "model.gguf", "--host", "127.0.0.1", "--port", str(port),
+             "-ngl", "99", "-c", "8192", "--no-webui"],
+            cwd=str(ROOT / "ai"), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        deadline = time.monotonic() + 60
+        healthy = False
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as response:
+                    if response.status == 200:
+                        healthy = True
+                        break
+            except OSError:
+                time.sleep(0.25)
+        if not healthy:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+            raise RuntimeError("llama-server 啟動失敗")
+        _llama["proc"], _llama["port"] = proc, port
+        try:
+            _LLAMA_PIDFILE.write_text(json.dumps({"pid": proc.pid, "port": port}), encoding="utf-8")
+        except OSError:
+            pass
+        atexit.register(_stop_llama_server)
+        return port
+
+
+def _complete_cli(prompt, limit):
+    """後備：沒有 llama-server 或常駐失敗時，用原本的 llama-completion 每次重載。"""
     with tempfile.TemporaryDirectory(prefix="taike-ai-") as folder:
         source = Path(folder) / "prompt.txt"
-        source.write_text(prompt,encoding="utf-8")
+        source.write_text(prompt, encoding="utf-8")
         result = subprocess.run([str(ROOT/"ai"/"llama-completion.exe"),"--offline","-m","model.gguf",
             "--no-conversation","--no-display-prompt","--no-warmup","-c","8192","-n",str(limit),
             "-ngl","99","--temp","0","-f",str(source)],cwd=ROOT/"ai",capture_output=True,timeout=120,
             creationflags=subprocess.CREATE_NO_WINDOW,check=True)
-    reply = result.stdout.decode("utf-8").split("<|im_end|>")[0].replace("[end of text]","").strip()
-    if not reply or len(reply)>3500 or "<|" in reply:
+    return result.stdout.decode("utf-8")
+
+
+def complete(prompt, limit=256):
+    try:
+        port = _llama_server_port()
+        with _llama_request_lock:
+            body = json.dumps({"prompt": prompt, "n_predict": limit, "temperature": 0,
+                               "stop": ["<|im_end|>"], "cache_prompt": True}).encode("utf-8")
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/completion", data=body,
+                                             headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=120) as response:
+                raw = json.load(response).get("content", "")
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        _stop_llama_server()
+        raw = _complete_cli(prompt, limit)
+    reply = str(raw).split("<|im_end|>")[0].replace("[end of text]", "").strip()
+    if not reply or len(reply) > 3500 or "<|" in reply:
         raise ValueError
     return reply
 

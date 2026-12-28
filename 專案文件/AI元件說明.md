@@ -19,9 +19,9 @@ ai/
 
 | 項目 | 內容 |
 | --- | --- |
-| 引擎 | llama.cpp `llama-completion.exe`（1.2.0-dev build 13559，Windows x64、Vulkan 支援） |
+| 引擎 | llama.cpp `llama-server.exe`（常駐，1.2.0-dev build 13559，Windows x64、Vulkan 支援；常駐啟動失敗時才退回 `llama-completion.exe` 每次重載） |
 | 模型檔 | `ai/model.gguf` = `qwen2.5-1.5b-instruct` GGUF 4-bit Q4_K_M，約 1.07 GB，SHA-256 前 16 碼 `6a1a2eb6d15622bf` |
-| 固定參數 | `--offline --no-conversation -c 8192 -ngl 99 --temp 0`（沒有顯卡會自動退回 CPU） |
+| 固定參數 | `llama-server --offline -c 8192 -ngl 99 --no-webui` + `/completion`（temperature 0）；模型只載入一次，之後每句約 0.2 秒；沒有顯卡會自動退回 CPU |
 | 顯卡需求 | 有 Vulkan、約 2 GB 可用顯存可順跑；內顯或沒顯卡也能用 CPU（較慢，記憶體約需 2 GB） |
 
 取得方式：到 Hugging Face 搜尋 `Qwen2.5-1.5B-Instruct GGUF`（bartowski 等提供），下載 Q4_K_M 檔改名為 `model.gguf`；到 llama.cpp GitHub Releases 下載 Windows Vulkan 版解壓到 `ai\`，確認和原本 `元件與版本說明.md` 相同版本。
