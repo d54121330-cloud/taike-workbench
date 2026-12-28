@@ -255,8 +255,17 @@
       if (submitter) submitter.disabled = false;
     }
   });
+  function syncQuestionAiLabel() {
+    if (!modal.open) return;
+    const btn = modal.querySelector('[data-do="question-ai"]');
+    const reply = modal.querySelector('form[data-form="question.confirm"] textarea[name="reply"]');
+    if (!btn || !reply) return;
+    const changed = reply.value.trim() !== String(reply.defaultValue || "").trim();
+    btn.textContent = changed ? "用本機 AI 幫我整理成正式回覆" : "用本機 AI 找條文並起草";
+  }
   document.addEventListener("input", event => {
     if (event.target.id === "work-search") V.searchWork(event.target.value, event.target);
+    if (event.target.name === "reply") syncQuestionAiLabel();
   });
   document.addEventListener("change",async event => {
     if (event.target === roleField) {
@@ -488,21 +497,22 @@
         form.elements.draftSource.value = preview.dataset.source;
         resultBox.hidden = true;
         say("已採用建議，仍可修改；不會自動發送。");
+        syncQuestionAiLabel();
         reply.focus();
         return;
       }
       const before = reply.value;
       const original = before.trim();
-      // 草稿還是預填內容（或空白）→ 依條文重新起草；主管自己改過 → 只潤飾並對照條文。
-      const pristine = before === reply.defaultValue;
+      // 草稿還是預填內容（或空白）→ 依條文起草；主管寫過草稿 → 讀懂意思、修正語音錯字，再依條文整理成正式回覆。
+      const pristine = before.trim() === String(reply.defaultValue || "").trim();
       const sentOriginal = pristine ? "" : original;
       if (!localServer) return say("本機 AI 未連線，仍可直接撰寫並送出。");
-       if (sentOriginal.length > 1800) return say("AI 核對最多 1,800 字；原稿未變更。");
+       if (sentOriginal.length > 1800) return say("AI 整理最多 1,800 字；原稿未變更。");
       const draft = M.questionSuggestion(state,q);
       resultBox.hidden = true;
       action.disabled = true;
        preview.value = "";
-       say(pristine ? "正在用本機 AI 依條文起草，約需 10～30 秒…" : "正在潤飾你的草稿並對照條文，約需 10～30 秒…");
+       say(pristine ? "正在用本機 AI 依條文起草，約需 10～30 秒…" : "正在讀懂你的草稿、修正錯字，並依條文整理成正式回覆（約 10～30 秒）…");
       try {
         const response = await fetch("/api/draft",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"draft"},
            body:JSON.stringify({id:q.id,revision,citations:draft.citations,original:sentOriginal,fallback:draft.reply || ""})});
@@ -510,17 +520,20 @@
         if (!form.isConnected || !modal.open || role !== "manager") return;
         if (!response.ok || (sentOriginal && result.mode !== "polish")) throw new Error();
          if (result.insufficient || !result.reply) {
-           const messages = {no_change:"沒有實質修改，不另列 AI 建議。", no_sources:"目前沒有可引用的生效條文，請主管自行撰寫或轉交人事部（馬邦德）。"};
-           return say((messages[result.reason] || "本機 AI 建議未通過條文核對。") + "原稿未變更，仍可直接撰寫。");
+           const messages = {
+             no_change: "沒有實質修改，不另列 AI 建議。",
+             no_sources: "目前沒有可引用的生效條文，請主管自行撰寫或轉交人事部（馬邦德）。",
+             rewrite_failed: "本機 AI 整理後和引用條文對不上（可能改到數字或加了規定）。"};
+           return say((messages[result.reason] || "本機 AI 建議未通過條文核對。") + "原稿未變更，仍可直接撰寫或再按一次。");
          }
         preview.value = result.reply;
         preview.dataset.original = before;
          preview.dataset.source = result.source_extract ? "處理建議範本（非 AI 推論，待主管確認）"
-           : result.mode === "polish" ? "本機 AI 潤飾（已對照引用條文，待人工確認）"
-           : "本機 AI 依條文起草（待人工確認）";
+           : result.mode === "polish" ? "本機 AI 依你的草稿＋引用條文整理（待主管確認）"
+           : "本機 AI 依條文起草（待主管確認）";
         resultBox.hidden = false;
         say(result.source_extract ? "這題本機 AI 判斷需先釐清條文，已提供處理建議範本；請確認後再決定是否套用。"
-          : result.mode === "polish" ? "已潤飾你的草稿並對照條文；請先比較再決定是否採用。"
+          : result.mode === "polish" ? "已讀懂你的草稿並依條文整理；請先比較再決定是否採用。"
           : "已依條文起草；請先比較建議與原稿，再決定是否採用。");
       } catch {
         if (form.isConnected && modal.open) say("本機 AI 暫時無法使用；你的原稿未變更，仍可直接送出。");

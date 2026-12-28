@@ -505,7 +505,7 @@
       const sourcesHtml = draft.citations.length ? draft.citations.map(quote).join("") : "<p>目前無可引用的生效條文。</p>";
       const currentTopic = M.questionTopic(state,q);
       const topicSelect = `<label class="topic-select">主題分類（結束時歸在這個主題底下）<select name="topic">${M.questionTopicLabels().map(label => `<option value="${escape(label)}"${label === currentTopic ? " selected" : ""}>${escape(label)}</option>`).join("")}</select></label>`;
-      const body = questionContext(q) + topicSelect + `<details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿沒改過會依條文起草，改過則潤飾並對照條文。草稿可改，送出仍由主管決定。</p></details>
+      const body = questionContext(q) + topicSelect + `<details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿沒改過會依條文起草；你自己寫過草稿（含語音錯字、口語）時，會讀懂意思、修正用詞（例如「豪金倉」改成「豪華經濟艙」）並依引用條文整理成正式回覆。草稿可再改，送出仍由主管決定。</p></details>
         <div class="ai-action"><span class="ai-status" data-ai-status="idle">可先撰寫，或讓本機 AI 幫忙。</span>${button("用本機 AI 找條文並起草","question-ai",{id:q.id,kind:"secondary"})}</div>
         <div class="ai-result" data-ai-result hidden>
           <div class="ai-preview-wrap"><label>AI 建議內容（預覽，點「套用」填入回答草稿）</label><textarea data-ai-preview readonly rows="6"></textarea></div>

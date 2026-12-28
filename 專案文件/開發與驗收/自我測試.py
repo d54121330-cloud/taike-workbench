@@ -69,6 +69,28 @@ def unit_tests():
         "依不可抗力天災規定，住宿費得依原上限放寬至 1.5 倍實報實銷。",
         "依不可抗力天災規定，住宿費得依原上限放寬至 1.5 倍實報實銷。", [typhoon]))
 
+    travel_clause = "國內出差單程超過 100 公里者，得搭乘高鐵標準車廂實報實銷；國外航程 6 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙。"
+    spoken_draft = "呃你有看過友人公司在做豪金倉去搭去到別的地方的嗎我們都馬是做商務場"
+    spoken_reply = "國外航程 6 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙。"
+    check("口語語音草稿整理後可依條文補完整", ai_service.validate_draft_reply(spoken_reply, spoken_draft, [travel_clause]))
+    check("草稿整理不可新增條文以外的數字", not ai_service.validate_draft_reply(
+        "國外航程 8 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙。", spoken_draft, [travel_clause]))
+    check("草稿整理不可把條文數字換掉", not ai_service.validate_draft_reply(
+        "國外航程 6 小時以下一律搭乘經濟艙，7 小時以上經總經理核准得改搭豪華經濟艙。", spoken_draft, [travel_clause]))
+    check("草稿整理不可新增條文沒有的限制詞", not ai_service.validate_draft_reply(
+        "國外航程 6 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙，必須先申請。", spoken_draft, [travel_clause]))
+    check("草稿整理不可憑空多出數字", not ai_service.validate_draft_reply(
+        "國外航程 6 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙，補助 500 元。", spoken_draft, [travel_clause]))
+    travel_snapshot = {"revision": 3, "state": {
+        "questions": [{"id": "Q-3", "title": "國外航程剛好 6 小時，可以改搭豪華經濟艙嗎？", "status": "escalated",
+                       "context": "下個月要飛倫敦，航程剛好 6 小時，想確認能不能改搭豪華經濟艙。"}],
+        "policies": [{"id": "POL-T", "status": "approved", "effective": "2020-01-01", "version": 2,
+                      "sections": [{"title": "第一條　高鐵與機票搭乘標準", "text": travel_clause, "page": "1"}]}],
+    }}
+    travel_payload = {"id": "Q-3", "revision": 3, "original": spoken_draft,
+                      "citations": [{"id": "POL-T", "version": 2, "title": "第一條　高鐵與機票搭乘標準",
+                                     "text": travel_clause, "page": "1"}]}
+
     snapshot = {"revision": 1, "state": {
         "questions": [{"id": "Q-1", "title": "出差住宿上限", "status": "review"}],
         "policies": [{"id": "POL-1", "status": "approved", "effective": "2020-01-01",
@@ -95,6 +117,20 @@ def unit_tests():
             "questions": [{"id": "Q-1", "title": "住宿上限是 9,900 元嗎？", "status": "review"}]}}
         ai_service.complete = lambda prompt, limit=256: "住宿每天上限 9,900 元，須經主管核准，三日內檢據報銷。"
         check("問題裡的錯誤數字不能讓 AI 過關", ai_service.generate_reply(bad_question, payload).get("insufficient"))
+        captured = {}
+        def fake_rewrite(prompt, limit=256):
+            captured["prompt"] = prompt
+            return spoken_reply
+        ai_service.complete = fake_rewrite
+        rewritten = ai_service.generate_reply(travel_snapshot, travel_payload)
+        check("主管語音草稿會把問題、條文與語音錯字交給 AI 讀懂",
+              rewritten.get("mode") == "polish" and rewritten.get("reply") == spoken_reply
+              and "豪金倉" in captured["prompt"] and "國外航程剛好 6 小時" in captured["prompt"]
+              and "語音" in captured["prompt"])
+        ai_service.complete = lambda prompt, limit=256: "國外航程 8 小時以下一律搭乘經濟艙。"
+        check("主管草稿整理歪掉數字會被擋下", ai_service.generate_reply(travel_snapshot, travel_payload).get("insufficient"))
+        ai_service.complete = lambda prompt, limit=256: spoken_draft
+        check("主管草稿整理沒改到會回報 no_change", ai_service.generate_reply(travel_snapshot, travel_payload).get("reason") == "no_change")
         ai_service.complete = lambda prompt, limit=256: (
             "会議で納期を確認しました。" if "natural Japanese" in prompt
             else "The meeting confirms the delivery date.")
