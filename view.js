@@ -263,14 +263,25 @@
   function storageView() {
     const header = heroView({ title: "系統設定" });
     if (!storageDetails) return header + info("儲存位置", `<p class="empty">${escape(storageMessage || "正在讀取本機路徑…")}</p>`);
+    const version = storageDetails.version || "";
+    const latest = storageDetails.latest || "";
+    const versionNote = storageDetails.newer && latest ? `（有新版本 v${escape(latest)}）` : latest && latest === version ? "（最新）" : "";
+    const aiText = storageDetails.ai_text ? "已安裝" : "未安裝";
+    const aiSpeech = storageDetails.ai_speech ? "已安裝" : "未安裝";
+    const versionRows = [
+      `<tr><td class="row-title nowrap">程式版本</td><td>v${escape(version)}${versionNote}</td><td>${linkButton("檢查並更新程式","program-update")}</td></tr>`,
+      `<tr><td class="row-title nowrap">本機 AI・文字模型</td><td>${aiText}（摘要、翻譯、起草）</td><td>缺少時雙擊資料夾的 下載AI元件.cmd</td></tr>`,
+      `<tr><td class="row-title nowrap">本機 AI・語音</td><td>${aiSpeech}（錄音轉文字）</td><td></td></tr>`,
+    ];
     const rows = [["模擬原檔","samples"],["資料庫","database"],["已匯入附件","attachments"],["完整備份","backups"]].map(([label,key]) =>
       `<tr><td class="row-title nowrap">${label}</td><td class="storage-path">${escape(storageDetails[key])}</td><td>${linkButton("開啟資料夾","storage-open",key)}</td></tr>`);
     const history = Array.isArray(storageDetails.history) ? storageDetails.history : [];
     const historyRows = history.map(item =>
       `<tr><td class="nowrap"><strong>第 ${item.revision} 版</strong></td><td class="nowrap">${escape(safeStamp(item.savedAt))}</td><td>${button("還原此版","storage-restore",{id:item.revision,kind:"inline"})}</td></tr>`);
-    return header + info("儲存位置",table(["項目","實際路徑","操作"],rows,"")) +
+    return header + info("版本與本機 AI",table(["項目","目前狀況","操作"],versionRows,"")) +
+      info("儲存位置",table(["項目","實際路徑","操作"],rows,"")) +
       info("版本歷史（最近 10 版・儲存前自動保留）",table(["版本","保存時間","操作"],historyRows,"目前還沒有舊版本可還原。")) +
-      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；備份時請一併保存。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立完整備份","storage-backup",{kind:"primary-button",icon:"down"})}${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("檢查並更新程式","program-update",{icon:"down"})}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
+      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；備份時請一併保存。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。有新版時會下載約 14 MB 程式並自動重新啟動；測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立完整備份","storage-backup",{kind:"primary-button",icon:"down"})}${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("檢查並更新程式","program-update",{icon:"down"})}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
   }
   function render() {
     bars();

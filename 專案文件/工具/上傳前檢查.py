@@ -65,7 +65,7 @@ def main():
     if problems:
         print(f"發現 {problems} 個問題，請先處理再上傳。")
         sys.exit(1)
-    print("檢查通過，可以上傳（請仍確認 GitHub 儲存庫設為 Private）。")
+    print("檢查通過，可以上傳（上傳前請確認模擬資料沒有真實個資）。")
 
 
 if __name__ == "__main__":

@@ -1,17 +1,17 @@
 # 本機 AI 元件與版本清單
 
-整理日期：2026-12-25（2026-12-28 更新大小）。`ai\` 資料夾約 2.37 GB，**不放在 GitHub**；用 `專案文件\工具\打包AI元件.py` 打包成 `交付\ai.zip`（預設排除舊 `ai\asr` 與 `whisper` base，剩 1.81 GB，可放 GitHub Releases），對方再用 `安裝AI元件.py --zip ai.zip` 解壓。沒有 `ai\` 時，工作台的基本表單、流程、規則仍可操作，只是 AI 摘要／錄音轉錄／AI 起草會顯示模型未備妥。
+整理日期：2026-12-25（2026-12-29 更新：拆成文字／語音兩個 Release 附件）。`ai\` 資料夾約 2.37 GB，**不放在 GitHub**；Release `ai-v2` 有兩個附件：`ai-text.zip`（文字模型、llama.cpp 執行檔與 DLL，解壓後約 1.14 GB）與 `ai-speech.zip`（`whisper-small` + `asr313`，解壓後約 0.74 GB）。第一次啟動 `啟動離線工作台.cmd` 會詢問要完整下載、只下載文字或先跳過，之後可雙擊 `下載AI元件.cmd` 補裝；`first_setup.py` 會驗 SHA256、支援續傳。舊的 `交付\ai.zip`（1.55 GB）與 `ai-v1` 仍可用 `安裝AI元件.py --zip ai.zip` 解壓。沒有 `ai\` 時，工作台的基本表單、流程、規則仍可操作，只是 AI 摘要／錄音轉錄／AI 起草會顯示模型未備妥。
 
 ## 目錄應有的東西
 
 ```
 ai/
-  llama-completion.exe        文字模型執行檔（llama.cpp build）
-  *.dll                       llama.cpp 的 DLL（ggml-vulkan.dll 等）
-  model.gguf                  Qwen2.5-1.5B-Instruct，Q4_K_M，約 1.07 GB
-  whisper/                    原本的 Whisper base（145 MB，可選）
-  whisper-small/              Whisper small（486 MB，優先使用）
-  asr313/                     Python 3.13 用的 faster-whisper、onnxruntime、av、opencc 套件
+  llama-server.exe / llama-completion.exe   文字模型執行檔（llama.cpp build）
+  *.dll                                     llama.cpp 的 DLL（ggml-vulkan.dll 等）
+  model.gguf                                Qwen2.5-1.5B-Instruct，Q4_K_M，約 1.07 GB
+  whisper/                                  原本的 Whisper base（145 MB，可選，不打包）
+  whisper-small/                            Whisper small（486 MB，優先使用，ai-speech.zip）
+  asr313/                                   Python 3.13 用的 faster-whisper、onnxruntime、av、opencc 套件（ai-speech.zip）
   元件與版本說明.md
 ```
 

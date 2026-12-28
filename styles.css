@@ -176,9 +176,20 @@ a { color: var(--primary); text-decoration: none; }
   border-bottom: 2px solid var(--ink);
 }
 .topbar::before {
-  content: "TAIKE WORKBENCH / OFFLINE v6";
+  content: "TAIKE WORKBENCH / OFFLINE v1.1";
   margin-right: auto; font-family: var(--font-mono); font-size: .72rem;
   letter-spacing: .16em; color: var(--muted); white-space: nowrap;
+}
+.update-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  margin: 16px 36px 0; padding: 14px 20px;
+  background: #fff8dd; border: 2px solid #b7791f; border-radius: 14px;
+  color: #4d3208; font-size: 1rem; font-weight: 800;
+}
+.update-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.storage-message { white-space: pre-line; }
+@media screen and (max-width: 720px) {
+  .update-banner { margin: 12px 14px 0; padding: 12px 14px; }
 }
 .top-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 14px; }
 .ai-status {

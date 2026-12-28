@@ -2,17 +2,21 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import tempfile
 import threading
+import time
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from local_store import MAX_AUDIO, ATTACHMENT_ID, Conflict, LocalStore, MAX_SNAPSHOT
 from ai_service import generate_reply, meeting_draft, progress, recognize, recording_draft, translate_note
+from taike_config import REPO, VERSION
 import report_pdf
 
 ROOT = Path(__file__).resolve().parent
@@ -30,6 +34,50 @@ STATIC = {
 }
 ocr_slot = threading.BoundedSemaphore(1)
 ai_slot = threading.BoundedSemaphore(1)
+_release_cache = {"at": 0.0, "data": None}
+_release_lock = threading.Lock()
+
+
+def ai_components():
+    """文字模型（摘要、翻譯、起草）與語音（錄音轉文字）是否各自備妥。"""
+    ai = ROOT / "ai"
+    text_ready = (ai / "model.gguf").is_file() and (
+        (ai / "llama-server.exe").is_file() or (ai / "llama-completion.exe").is_file())
+    speech_ready = any((ai / name / "model.bin").is_file() for name in ("whisper-small", "whisper"))
+    return text_ready, speech_ready
+
+
+def _version_tuple(value):
+    parts = str(value or "").strip().lstrip("vV").split(".")
+    return tuple(int(part) if part.isdigit() else 0 for part in parts)
+
+
+def latest_release(max_age=600):
+    """查 GitHub Releases（忽略 ai-v* 元件包），挑版本號最大的 vX.Y；有快取。"""
+    now = time.time()
+    with _release_lock:
+        cached = _release_cache["data"]
+        if cached is not None and now - _release_cache["at"] < max_age:
+            return cached
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO}/releases?per_page=30",
+        headers={"User-Agent": "taike-workbench", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(request, timeout=6) as response:
+        items = json.load(response)
+    tags = [item.get("tag_name", "") for item in items
+            if isinstance(item, dict) and re.fullmatch(r"v\d+(?:\.\d+)*", item.get("tag_name", ""))]
+    tag = max(tags, key=_version_tuple) if tags else ""
+    data = {
+        "current": VERSION,
+        "latest": tag.lstrip("v") if tag else "",
+        "tag": tag,
+        "release_url": f"https://github.com/{REPO}/releases/tag/{tag}" if tag else "",
+        "newer": bool(tag) and _version_tuple(tag) > _version_tuple(VERSION),
+    }
+    with _release_lock:
+        _release_cache["at"] = now
+        _release_cache["data"] = data
+    return data
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,15 +127,29 @@ class Handler(BaseHTTPRequestHandler):
                 shutil.copyfileobj(handle,self.wfile)
             return
         if self.path == "/api/status":
-            has_whisper = any((ROOT / "ai" / name / "model.bin").is_file() for name in ("whisper-small", "whisper"))
-            available = all((ROOT / "ai" / file).is_file() for file in ("llama-completion.exe","model.gguf")) and has_whisper
+            text_ready, speech_ready = ai_components()
             idle = ai_slot.acquire(blocking=False)
             if idle:
                 ai_slot.release()
-            return self.send_json(200,{"ocr":os.name == "nt","ai":"ready" if idle and available else "busy" if not idle else "missing"})
+            return self.send_json(200, {
+                "ocr": os.name == "nt",
+                "ai": "ready" if idle and text_ready else "busy" if not idle else "missing",
+                "speech": "ready" if speech_ready else "missing",
+                "version": VERSION,
+                "started": getattr(self.server, "started_at", 0),
+            })
+        if self.path == "/api/program/check":
+            try:
+                info = latest_release()
+            except Exception:
+                info = {"current": VERSION, "latest": "", "tag": "", "release_url": "", "newer": False, "offline": True}
+            return self.send_json(200, info)
         if self.path == "/api/storage":
             store = self.server.workbench
             database = store.directory / "workbench.sqlite3"
+            text_ready, speech_ready = ai_components()
+            with _release_lock:
+                cached = _release_cache["data"] or {}
             return self.send_json(200, {
                 "root":str(store.directory.resolve()),
                 "database":str(database.resolve()),
@@ -95,6 +157,11 @@ class Handler(BaseHTTPRequestHandler):
                 "samples":str(self.storage_folders()["samples"].resolve()),
                 "backups":str(self.storage_folders()["backups"].resolve()),
                 "history":store.history(10),
+                "version": VERSION,
+                "latest": cached.get("latest", ""),
+                "newer": bool(cached.get("newer")),
+                "ai_text": text_ready,
+                "ai_speech": speech_ready,
             })
         if self.path == "/api/workbench":
             try:
@@ -215,9 +282,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "請從本機工作台執行更新。"})
             try:
                 import program_updater
-                return self.send_json(200, program_updater.update_program())
+                result = program_updater.update_program()
             except Exception:
                 return self.send_json(503, {"error": "無法連線到 GitHub 更新程式；目前版本未變更，請稍後再試。"})
+            self.send_json(200, result)
+            if result.get("count"):
+                with _release_lock:
+                    _release_cache["at"] = 0.0
+                    _release_cache["data"] = None
+                restart = getattr(self.server, "request_restart", None)
+                if restart:
+                    threading.Thread(target=restart, daemon=True).start()
+            return
         if self.path in ("/api/storage/backup", "/api/storage/history/restore") or self.path.startswith("/api/storage/open/"):
             return self.storage_action()
         if self.path == "/api/workbench":

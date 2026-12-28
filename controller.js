@@ -8,6 +8,7 @@
   const sizeLimit = 1024 * 1024;
   const backupLimit = 64 * sizeLimit;
   let state, revision = 0, role = "ma", busy = false;
+  let lastStarted = 0;
 
   function readLegacy() {
     let raw;
@@ -74,13 +75,22 @@
     V.download(file.name,content,"application/octet-stream");
   }
 
+  function setVersion(version) {
+    if (!version) return;
+    const chip = document.querySelector("#app-version");
+    if (chip) chip.textContent = "v" + version;
+  }
   async function updateAIStatus() {
     const label = document.querySelector("#ai-status");
     if (!localServer) { label.textContent = "本機 AI 未連線"; return; }
     try {
-      const response = await fetch("/api/status");
+      const response = await fetch("/api/status", {cache:"no-store"});
       const status = await response.json();
-      label.textContent = status.ai === "busy" ? "本機 AI 處理中" : status.ai === "ready" ? "本機 AI 待命" : "本機 AI 模型未備妥";
+      if (status.started) lastStarted = status.started;
+      setVersion(status.version);
+      label.textContent = status.ai === "busy" ? "本機 AI 處理中"
+        : status.ai === "ready" ? (status.speech === "missing" ? "本機 AI 待命（未裝語音）" : "本機 AI 待命")
+        : "本機 AI 未安裝";
       label.dataset.state = status.ai;
     } catch {
       label.textContent = "本機 AI 未連線";
@@ -89,6 +99,38 @@
   }
   updateAIStatus();
   setInterval(updateAIStatus,2500);
+  async function checkProgramUpdate() {
+    if (!localServer) return;
+    try {
+      const response = await fetch("/api/program/check", {cache:"no-store"});
+      if (!response.ok) return;
+      const info = await response.json();
+      setVersion(info.current);
+      if (info.newer && info.latest) {
+        const banner = document.querySelector("#update-banner");
+        const text = document.querySelector("#update-text");
+        if (banner && text) {
+          text.textContent = `有新版本 v${info.latest}（目前 v${info.current}），要更新嗎？`;
+          banner.hidden = false;
+        }
+      }
+    } catch { /* 離線或連不到 GitHub 時安靜略過 */ }
+  }
+  async function waitForRestart(before) {
+    const deadline = Date.now() + 45000;
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch("/api/status", {cache:"no-store"});
+        if (response.ok) {
+          const status = await response.json();
+          if (status.started && status.started !== before) return status;
+        }
+      } catch { /* 舊伺服器已關閉，等新伺服器起來 */ }
+      await new Promise(resolve => setTimeout(resolve, 700));
+    }
+    throw new Error("程式已下載完成，但自動重啟逾時。請關閉工作台後，重新雙擊「啟動離線工作台.cmd」。");
+  }
   async function start() {
     roleField.disabled = true;
     try {
@@ -103,6 +145,7 @@
           V.updateState(state,"資料儲存在本機 SQLite。");
       }
       roleField.disabled = false;
+      void checkProgramUpdate();
     } catch (error) {
       V.storageError(error.message);
     }
@@ -363,21 +406,31 @@
       finally { busy = false; }
     }
     else if (kind === "program-update") {
-      if (role !== "manager") return V.showToast("僅主管可更新程式。");
       busy = true;
       showToast("正在從 GitHub 下載最新程式（約 14 MB）…");
+      const before = lastStarted;
       try {
         const response = await fetch("/api/program/update",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"update"},body:"{}"});
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "無法更新程式。");
-        V.setStorage(await storageRequest(""), result.count
-          ? `已更新 ${result.count} 個檔案；請關閉工作台（如果開著）再重新雙擊「啟動離線工作台.cmd」套用。`
-          : "目前已經是最新版。");
-        showToast(result.count ? "程式已更新" : "已是最新版");
+        if (!result.count) {
+          document.querySelector("#update-banner")?.setAttribute("hidden", "");
+          V.setStorage(await storageRequest(""), `目前已經是最新版${result.version ? "（v" + result.version + "）" : ""}。`);
+          showToast("已是最新版");
+          return;
+        }
+        const label = result.version ? "v" + result.version : "最新版";
+        try { V.setStorage(await storageRequest(""), `已更新 ${result.count} 個檔案，正在重新啟動套用 ${label}…`); } catch { /* 伺服器可能正在重啟 */ }
+        showToast(`已更新 ${result.count} 個檔案，正在重新啟動…`);
+        await waitForRestart(before);
+        location.reload();
       } catch (error) {
         try { V.setStorage(await storageRequest(""), error.message); } catch { V.showToast(error.message); }
       }
       finally { busy = false; }
+    }
+    else if (kind === "update-dismiss") {
+      document.querySelector("#update-banner")?.setAttribute("hidden", "");
     }
     else if (kind === "close") modal.close();
     else if (kind === "open-meeting") openMeeting(id);

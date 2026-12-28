@@ -2,9 +2,10 @@
 
 用法：
     python -B -c "import program_updater; print(program_updater.update_program())"
-或在程式庫按「檢查並更新程式」按鈕。
+或在程式庫按「檢查並更新程式」按鈕（更新完會自動重新啟動工作台）。
 """
 import io
+import re
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -25,13 +26,23 @@ def _same_file(target, content):
     current = target.read_bytes()
     if current == content:
         return True
-    if target.suffix.lower() in TEXT_SUFFIX or target.name == ".gitignore":
+    if target.suffix.lower() in TEXT_SUFFIX or target.name in (".gitignore", "LICENSE"):
         return current.replace(b"\r\n", b"\n") == content.replace(b"\r\n", b"\n")
     return False
 
 
+def _read_version(root):
+    """讀更新後 taike_config.py 的 VERSION，讓畫面知道重新啟動後會變成哪一版。"""
+    try:
+        text = (Path(root) / "taike_config.py").read_text(encoding="utf-8")
+        match = re.search(r'VERSION\s*=\s*"([^"]+)"', text)
+        return match.group(1) if match else ""
+    except OSError:
+        return ""
+
+
 def update_program(root=ROOT, url=URL, timeout=90):
-    """下載 main 分支的程式壓縮檔，只覆蓋有變動的程式／文件；回傳更新清單。"""
+    """下載 main 分支的程式壓縮檔，只覆蓋有變動的程式／文件；回傳更新清單與新版本。"""
     root = Path(root).resolve()
     request = urllib.request.Request(url, headers={"User-Agent": "taike-updater"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -58,4 +69,4 @@ def update_program(root=ROOT, url=URL, timeout=90):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             changed.append(rel.as_posix())
-    return {"changed": changed, "count": len(changed), "url": url}
+    return {"changed": changed, "count": len(changed), "version": _read_version(root), "url": url}

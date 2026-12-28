@@ -18,8 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import ai_service  # noqa: E402
+import first_setup  # noqa: E402
+import http_handler  # noqa: E402
+import program_updater  # noqa: E402
 import report_pdf  # noqa: E402
 import start_workbench  # noqa: E402
+import taike_config  # noqa: E402
 
 FAILED = []
 
@@ -163,6 +167,62 @@ def unit_tests():
         start_workbench.rotate_log(log, limit=1024)
         check("啟動紀錄很小時不輪替", log.is_file() and not (Path(folder) / "啟動紀錄.log.1").exists())
 
+    check("版本號比較：v1.2 比 v1.1 新", http_handler._version_tuple("v1.2") > http_handler._version_tuple("v1.1"))
+    check("版本號比較：v1.10 比 v1.2 新", http_handler._version_tuple("v1.10") > http_handler._version_tuple("v1.2"))
+    check("taike_config 有版本與儲存庫", taike_config.VERSION == "1.1" and taike_config.REPO == "d54121330-cloud/taike-workbench")
+    check("更新程式可讀到版本號", program_updater._read_version(ROOT) == taike_config.VERSION)
+    check("啟動器會依序試 10 個埠", len(start_workbench.candidate_ports()) == 10
+          and start_workbench.candidate_ports()[0] == taike_config.PORT
+          and start_workbench.candidate_ports()[1] == taike_config.PORT + 1)
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        held = busy.getsockname()[1]
+        check("但有程式佔用的埠不算空閒", not start_workbench.port_free(held))
+    check("沒人用的埠算空閒", start_workbench.port_free(free_port()))
+
+    # 續傳下載 + 只解壓 ai/ + 排除非 ai 路徑
+    import threading
+    import zipfile
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    payload_bytes = b"0123456789" * 120000
+    seen = {}
+    class RangeHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+        def do_GET(self):
+            rng = self.headers.get("Range")
+            seen["range"] = rng
+            if rng and rng.startswith("bytes="):
+                start = int(rng.split("=")[1].split("-")[0])
+                body = payload_bytes[start:]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{len(payload_bytes) - 1}/{len(payload_bytes)}")
+            else:
+                body = payload_bytes
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    server = ThreadingHTTPServer(("127.0.0.1", free_port()), RangeHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            partial = Path(folder) / "ai.zip.part"
+            partial.write_bytes(payload_bytes[:100000])
+            first_setup.download(f"http://127.0.0.1:{server.server_port}/ai.zip", partial, "測試", timeout=10)
+            check("AI 下載可從中斷處續傳", seen.get("range") == "bytes=100000-" and partial.read_bytes() == payload_bytes)
+            archive = Path(folder) / "tiny.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("ai/ok.txt", "ok")
+                zf.writestr("evil.txt", "no")
+            first_setup.extract(archive, folder)
+            check("只解壓 ai/ 開頭的檔案", (Path(folder) / "ai" / "ok.txt").is_file()
+                  and not (Path(folder) / "evil.txt").exists())
+    finally:
+        server.shutdown()
+        server.server_close()
+
 
 def free_port():
     with socket.socket() as sock:
@@ -189,6 +249,8 @@ def http_tests():
                 except OSError:
                     time.sleep(0.2)
             check("伺服器可啟動並回報狀態", ready and {"ocr", "ai"} <= set(status))
+            check("狀態含版本、語音與啟動時間", status.get("version") == taike_config.VERSION
+                  and "speech" in status and "started" in status)
             with opener.open(base + "api/workbench", timeout=5) as response:
                 check("可讀取工作台資料", "revision" in json.load(response))
             with opener.open(base, timeout=5) as response:
