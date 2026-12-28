@@ -312,6 +312,21 @@ def _minutes_localized(meeting, lang, cache_dir=None):
     saved = str((meeting.get("translations") or {}).get(lang) or "")
     parsed = _parse_template(saved, lang)
     if parsed:
+        # 待辦事項（執行者／期限）永遠用會議目前資料，避免翻譯存檔後期限被改、PDF 還是舊的。
+        live_tasks = base["tasks"]
+        saved_tasks = parsed.get("tasks") or []
+        names = PEOPLE_I18N.get(lang, {})
+        titles = None
+        if len(saved_tasks) == len(live_tasks):
+            titles = [task.get("title") for task in saved_tasks]
+        elif live_tasks:
+            import ai_service
+            titles = ai_service.translate_lines([task.get("title") or "—" for task in live_tasks], lang)
+        parsed["tasks"] = [{
+            "assignee": names.get(task.get("assignee_key"), task.get("assignee") or "—"),
+            "due": task.get("due") or "—",
+            "title": titles[index] if titles else task.get("title"),
+        } for index, task in enumerate(live_tasks)]
         return parsed
     payload = {
         "title": base["title"], "place": base["place"], "chair": base["chair"], "attendees": base["attendees"],
@@ -453,6 +468,8 @@ def translate_minutes_text(zh_text, lang):
             preset[(key, index)] = labels["none"]; return
         if value == "無":
             preset[(key, index)] = none_word; return
+        if value == "待確認":
+            preset[(key, index)] = {"en": "Pending confirmation", "ja": "確認待ち"}[lang]; return
         value = local_names(value)
         if is_localized(value):
             preset[(key, index)] = value

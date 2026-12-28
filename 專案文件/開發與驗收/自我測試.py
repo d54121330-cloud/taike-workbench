@@ -137,8 +137,21 @@ def unit_tests():
         note_ja = report_pdf.translate_minutes_text(sample["note"], "ja")
         check("日文三語套版翻譯含四段與待辦", all(x in note_ja for x in
             ("1. 会議情報", "3. アクションアイテムと期限", "ja:整理資料")))
+        note_wait = sample["note"].replace("2026-12-30", "待確認")
+        check("待確認固定翻成 Pending confirmation／確認待ち",
+              "Pending confirmation" in report_pdf.translate_minutes_text(note_wait, "en")
+              and "確認待ち" in report_pdf.translate_minutes_text(note_wait, "ja"))
     finally:
         ai_service.translate_lines = original_translate
+    saved_en = ("1. Meeting Information\n- Meeting Title: Test\n- Meeting Date: 2026-12-28\n- Location / Format: —\n"
+                "- Chair: —\n- Attendees: —\n- Minutes by: Ma Bangde\n\n2. Key Decisions (Summary)\n- Decision\n\n"
+                "3. Action Items and Due Dates\n- Feng Li | Pending confirmation | OLD TITLE\n\n4. Risks and Open Items\n- None")
+    live_meeting = {"id": "M-2", "title": "t", "date": "2026-12-28", "owner": "ma", "version": 1, "status": "languages",
+                    "note": sample["note"], "translations": {"zh": sample["note"], "en": saved_en, "ja": "x"},
+                    "tasks": [{"title": "整理資料", "assignee": "ma", "due": "2026-12-30", "status": "open"}]}
+    live_html = report_pdf.minutes_html(live_meeting, lang="en")
+    check("PDF 待辦期限一律用會議最新資料", "2026-12-30" in live_html and "Pending confirmation" not in live_html
+          and "OLD TITLE" in live_html and "Ma Bangde" in live_html)
 
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "啟動紀錄.log"

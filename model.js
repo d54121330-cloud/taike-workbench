@@ -138,6 +138,24 @@
     });
   }
 
+  function noteWithTasks(note, tasks) {
+    // 公司套版第三段「待辦事項與期限」永遠用會議底下的待辦（執行者｜期限｜事項），不讓紀要裡的舊期限留下來。
+    const text = String(note ?? "");
+    const lines = text.split(/\r?\n/);
+    const start = lines.findIndex(line => /^\s*三、\s*待辦/.test(line));
+    if (start < 0) return text;
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (/^\s*四、/.test(lines[i])) { end = i; break; }
+    }
+    const rows = (tasks || []).map(task =>
+      `- ${people[task.assignee]?.name || task.assignee}｜${task.due || "待確認"}｜${task.title}`);
+    const body = rows.length ? rows : ["- 無"];
+    const before = lines.slice(0, start + 1);
+    const after = lines.slice(end).filter((line, i) => i > 0 || line.trim());
+    return [...before, ...body, ...(after.length ? [""] : []), ...after].join("\n");
+  }
+
   function answer(state, title) {
     const available = currentPolicies(state);
     const travel = available.find(policy => /出差|交通費/.test(policy.title));
@@ -269,12 +287,13 @@
       ensure(title && title.length <= 120 && note && note.length <= 500000 && validDate(when), "請填寫會議名稱、有效日期及紀要。");
       const tasks = validateAssignments(data.tasks, false).map(task => assignment(task.id || next("ACT"), task.title, task.assignee, task.due));
       ensure(new Set(tasks.map(task => task.id)).size === tasks.length, "待辦識別碼不可重複。");
-      const changed = { title, date:when, note, tasks, source:clean(data.source).slice(0,160),
+      const syncedNote = noteWithTasks(note, tasks);
+      const changed = { title, date:when, note:syncedNote, tasks, source:clean(data.source).slice(0,160),
         transcript:data.attachment ? clean(data.transcript) : meeting?.transcript || "", attachment:data.attachment || meeting?.attachment || null };
       if (clean(data.en) && clean(data.ja)) {
-        changed.translations = {zh:note,en:clean(data.en),ja:clean(data.ja)};
-      } else if (meeting && (meeting.note !== note || data.attachment)) {
-        changed.translations = {zh:note,en:"",ja:""};
+        changed.translations = {zh:syncedNote,en:clean(data.en),ja:clean(data.ja)};
+      } else if (meeting && (meeting.note !== note || JSON.stringify((meeting.tasks || []).map(t => [t.id, t.title, t.assignee, t.due])) !== JSON.stringify(tasks.map(t => [t.id, t.title, t.assignee, t.due])) || data.attachment)) {
+        changed.translations = {zh:syncedNote,en:"",ja:""};
       }
       if (meeting) {
         Object.assign(meeting, changed);
@@ -295,11 +314,13 @@
         if (meeting.status === "returned") meeting.version += 1;
         meeting.issue = "";
         meeting.status = "languages";
+        meeting.note = noteWithTasks(meeting.note, meeting.tasks);
         meeting.translations = { ...(meeting.translations || {}),zh:meeting.note };
         append(meeting, "完成原稿複查，進入三語校對。");
       } else if (action === "meeting.languages") {
         ensure(isEmployee(role) && meeting.owner === role, "只有承辦這場會議的員工可以編輯三語版本。");
         ensure(meeting.status === "languages", "請先完成原稿複查。");
+        meeting.note = noteWithTasks(meeting.note, meeting.tasks);
         meeting.translations = Object.fromEntries(Object.keys(languages).map(lang => [lang,clean(data[lang])]));
         ensure(hasTranslations(meeting) && Object.values(meeting.translations).every(value => value.length <= 500000), "請填齊繁中、英文及日文版本。");
         append(meeting, "已存三語版本。");
@@ -540,7 +561,7 @@
 
   const model = { date, localDate, people, questionTopics, questionTopic, questionTopicLabels, meetingStatus, taskStatus, policyStatus, questionStatus, seed, dispatch,
     find, currentPolicies, policyKey, visibleTasks, historySort, isEmployee, migrate, restoreSnapshot,
-    languages, hasTranslations, parsePolicyFiles, questionPending, questionSuggestion, preparePolicyRevision };
+    languages, hasTranslations, parsePolicyFiles, questionPending, questionSuggestion, preparePolicyRevision, noteWithTasks };
   if (typeof module !== "undefined" && module.exports) module.exports = model;
   else globalThis.Taike = model;
 })();

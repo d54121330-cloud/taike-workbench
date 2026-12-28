@@ -420,8 +420,9 @@
   function editLanguages(id) {
     const meeting = M.find(state.meetings,id);
     if (!M.isEmployee(role) || meeting?.status !== "languages") return;
+    const syncedNote = M.noteWithTasks(meeting.note, meeting.tasks);
     const body = Object.entries(M.languages).map(([key,label]) =>
-      area(key,label,meeting.translations?.[key] || "",'required maxlength="500000" rows="4"')).join("")
+      area(key,label,key === "zh" ? syncedNote : (meeting.translations?.[key] || ""),'required maxlength="500000" rows="4"')).join("")
       + (localServer ? `<div class="ai-action"><span class="ai-status" data-ai-status="idle">可先寫繁中版本，再按按鈕產生英日文草稿。</span>${button("用本機 AI 產生英日文","meeting-ai-translate",{icon:"translate"})}</div>` : "");
     open("編輯三語版本","填寫繁中版本；需要時按按鈕產生英日文草稿，確認語意和日期一致再儲存。",form("meeting.languages",body,"儲存三語版本",id));
   }
