@@ -131,6 +131,35 @@ def unit_tests():
         check("主管草稿整理歪掉數字會被擋下", ai_service.generate_reply(travel_snapshot, travel_payload).get("insufficient"))
         ai_service.complete = lambda prompt, limit=256: spoken_draft
         check("主管草稿整理沒改到會回報 no_change", ai_service.generate_reply(travel_snapshot, travel_payload).get("reason") == "no_change")
+        ai_service.complete = lambda prompt, limit=256: "呃你有看過友人公司在做豪金倉去搭去到別的地方的嗎，我們都馬是做商務場。"
+        check("只加標點符號不算整理會回報 no_change", ai_service.generate_reply(travel_snapshot, travel_payload).get("reason") == "no_change")
+
+        limit_snapshot = {"revision": 4, "state": {
+            "questions": [{"id": "Q-2", "title": "出差遇到颱風班機取消，多住兩晚的住宿費可以報嗎？", "status": "escalated",
+                           "context": "出差遇到颱風班機取消，多住兩晚，住宿費超過上限，想確認能不能報。"}],
+            "policies": [{"id": "POL-T", "status": "approved", "effective": "2020-01-01", "version": 2,
+                          "sections": [{"title": "第四條　不可抗力天災滯留補充規定", "text": typhoon, "page": "4"}]}],
+        }}
+        limit_draft = "依照不可抗力因素的話正常來說是能夠放寬到1.5倍那如果超過的話呃有上級主管認定來決定說是否放寬，原則上來說超過1.5倍自行吸收"
+        limit_payload = {"id": "Q-2", "revision": 4, "original": limit_draft,
+                         "citations": [{"id": "POL-T", "version": 2, "title": "第四條　不可抗力天災滯留補充規定",
+                                        "text": typhoon, "page": "4"}]}
+        bullet_reply = ("1. 適用條件：遇不可抗力天災（如颱風）致班機取消，檢附航空公司延誤或取消證明後。\n"
+                        "2. 標準／額度：額外滯留期間住宿費得依原上限放寬至 1.5 倍實報實銷。\n"
+                        "3. 超過／例外：超過 1.5 倍自行吸收，原則上由上級主管認定是否放寬。")
+        check("條列式草稿回覆有通過檢查（條列編號不算數字）",
+              ai_service.validate_draft_reply(bullet_reply, limit_draft, [typhoon]))
+        captured = {}
+        def fake_bullets(prompt, limit=256):
+            captured["prompt"] = prompt
+            return bullet_reply
+        ai_service.complete = fake_bullets
+        bullet_res = ai_service.generate_reply(limit_snapshot, limit_payload)
+        check("有上限的草稿會要求 AI 輸出三點條列",
+              bullet_res.get("reply") == bullet_reply and "3 點條列" in captured["prompt"]
+              and "不可省略" in captured["prompt"])
+        ai_service.complete = lambda prompt, limit=256: "1. 適用條件：颱風。\n2. 標準／額度：1.5 倍。"
+        check("條列少於三點會被退回", ai_service.generate_reply(limit_snapshot, limit_payload).get("reason") == "rewrite_failed")
         ai_service.complete = lambda prompt, limit=256: (
             "会議で納期を確認しました。" if "natural Japanese" in prompt
             else "The meeting confirms the delivery date.")

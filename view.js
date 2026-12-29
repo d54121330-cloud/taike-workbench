@@ -531,7 +531,7 @@
     const history = q.status === "answered" ? "" : (q.history.length ? `<details class="history-details"><summary>處理紀錄（${q.history.length} 筆）</summary>${timeline(q.history, false)}</details>` : "");
     open("提問詳情",`${q.id} ・${M.people[q.author].name}`,
       `<h3>${escape(q.title)}</h3>` + questionContext(q) + `<p>${escape(q.explanation)}</p>` +
-      (q.reply ? `<div class="quote"><strong>${q.status === "answered" ? "系統依條文自動比對（未經主管確認）" : "主管個案答覆"}</strong><p>${escape(q.reply)}</p></div>` : "") +
+      (q.reply ? `<div class="quote"><strong>${q.status === "answered" ? "系統依條文自動比對（未經主管確認）" : "主管個案答覆"}</strong><p class="preserve-lines">${escape(q.reply)}</p></div>` : "") +
       citations + archivedNotice +
       (q.revisionKey ? `<p>關聯修訂案 ${escape(q.revisionKey)}${!M.isEmployee(role) ? " " + linkButton("查看修訂案","open-policy",q.revisionKey) : ""}</p>` : "") + history + action);
   }
