@@ -198,7 +198,94 @@
           ? overtime.sections.findIndex(s => /加班/.test(s.title + s.text)) : -1;
       if (index >= 0) return { status:"answered", explanation:"以下條文說明加班與補休條件，請核對你的情況。", citations:cite(overtime, [index]) };
     }
+    const semantic = semanticSearch(state, title, 1)[0];
+    if (semantic && semantic.score >= 0.34) {
+      return { status:"answered", explanation:"以語意檢索找到最相關的生效條文，請核對適用條件。", citations:[hitCitation(semantic)] };
+    }
     return ask("已生效規範中沒有足夠的條文可以確認，已交給主管。");
+  }
+
+  /* ── 語意檢索：同義詞擴充 + 中文雙字詞相似度（離線、不用模型） ── */
+  const semanticGroups = [
+    ["颱風", "天災", "不可抗力", "滯留", "班機取消", "延誤", "取消", "多住"],
+    ["住宿", "住宿費", "飯店", "旅館", "過夜", "房費"],
+    ["高鐵", "火車", "台鐵", "鐵路"],
+    ["機票", "飛機", "航班", "艙等", "經濟艙", "豪華經濟艙", "商務艙", "航程"],
+    ["報帳", "報銷", "請款", "單據", "發票", "登機證", "憑證"],
+    ["加班", "補休", "補單", "超時", "時數"],
+    ["請假", "特休", "年假", "事假", "病假", "休假"],
+    ["採購", "核決", "零用金", "小額", "比價", "報價", "請購"],
+    ["設備", "借用", "報修", "維修", "器材"],
+    ["期限", "幾天", "多久", "何時", "截止"],
+  ];
+  function semanticTokens(text) {
+    const raw = String(text || "").normalize("NFKC").toLowerCase().replace(/[\s，。、；：？！,.;:?!()（）「」『』"'\-／/]/g, "");
+    const tokens = new Map();
+    const add = (token, weight = 1) => { if (token.length >= 2) tokens.set(token, (tokens.get(token) || 0) + weight); };
+    for (let i = 0; i < raw.length - 1; i += 1) {
+      if (/[\u4e00-\u9fff]/.test(raw[i]) && /[\u4e00-\u9fff]/.test(raw[i + 1])) add(raw.slice(i, i + 2));
+    }
+    for (const group of semanticGroups) {
+      if (group.some(term => raw.includes(term))) group.forEach(term => add(term, 2.6));
+    }
+    for (const number of raw.match(/\d+/g) || []) add(number, 2);
+    return tokens;
+  }
+  function semanticCosine(queryTokens, text) {
+    const doc = semanticTokens(text);
+    let dot = 0, qNorm = 0, dNorm = 0;
+    for (const [token, weight] of queryTokens) {
+      qNorm += weight * weight;
+      if (doc.has(token)) dot += weight * doc.get(token);
+    }
+    for (const weight of doc.values()) dNorm += weight * weight;
+    return qNorm && dNorm ? dot / Math.sqrt(qNorm * dNorm) : 0;
+  }
+  function semanticSearch(state, text, limit = 3) {
+    const queryTokens = semanticTokens(text);
+    const hits = [];
+    for (const policy of currentPolicies(state)) {
+      (policy.sections || []).forEach((section, index) => {
+        const doc = `${section.title} ${section.text} ${section.keywords || ""} ${policy.title}`;
+        hits.push({ policy, section, index, score: semanticCosine(queryTokens, doc) });
+      });
+    }
+    return hits.filter(hit => hit.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+  const hitCitation = (hit) => ({ id: hit.policy.id, version: hit.policy.version, page: hit.section.page, title: hit.section.title, text: hit.section.text });
+  const citationKey = (policy, section, index) => `${policyKey(policy)}|${section.page}|${index}`;
+  function resolveCitationKeys(state, keys) {
+    const current = currentPolicies(state);
+    const result = [];
+    for (const key of Array.isArray(keys) ? keys : []) {
+      const [policyKeyValue, page, indexText] = String(key).split("|");
+      const policy = current.find(item => policyKey(item) === policyKeyValue);
+      const section = policy?.sections?.[Number(indexText)];
+      if (!policy || !section || section.page !== page) continue;
+      const citation = { id: policy.id, version: policy.version, page: section.page, title: section.title, text: section.text };
+      if (!result.some(item => item.id === citation.id && item.version === citation.version && item.page === citation.page && item.title === citation.title)) result.push(citation);
+    }
+    return result;
+  }
+  function findSimilarQuestion(state, title, context, author, limit = 3) {
+    const normalize = value => String(value || "").normalize("NFKC").toLowerCase().replace(/[\s，。、；：？！,.;:?!()（）「」『』"'\-／/]/g, "");
+    const tokens = text => {
+      const raw = normalize(text), set = new Set();
+      for (let i = 0; i < raw.length - 1; i += 1) if (/[\u4e00-\u9fff]/.test(raw[i]) && /[\u4e00-\u9fff]/.test(raw[i + 1])) set.add(raw.slice(i, i + 2));
+      return set;
+    };
+    const target = tokens(`${title} ${context || ""}`);
+    const ranked = [];
+    for (const q of state.questions || []) {
+      if (!["answered", "replied"].includes(q.status)) continue;
+      const other = tokens(`${q.title} ${q.context || ""}`);
+      if (!target.size || !other.size) continue;
+      let shared = 0;
+      for (const token of target) if (other.has(token)) shared += 1;
+      const similarity = shared / (target.size + other.size - shared);
+      if (similarity >= 0.55 || normalize(q.title) === normalize(title)) ranked.push({ question: q, similarity, sameAuthor: q.author === author });
+    }
+    return ranked.sort((a, b) => (b.similarity - a.similarity) || (Number(b.sameAuthor) - Number(a.sameAuthor)) || String(b.question.id).localeCompare(String(a.question.id))).slice(0, limit);
   }
 
   function questionSuggestion(state, question) {
@@ -405,10 +492,24 @@
       const draft = original ? {...structuredClone(original),version:original.version + 1} :
         {id:next("POL"),title:"待命名規範",effective:date,version:1,sections:[],source:"",owner:"ma"};
       Object.assign(draft,{status:"draft",feedback:"",history:[],questionId:question.id});
+      let prefilled = "";
+      const prefill = data.prefill && typeof data.prefill === "object" ? data.prefill : null;
+      if (prefill && prefill.unit && prefill.from && prefill.to) {
+        const escape = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const sectionIndex = (prefill.sectionTitle ? draft.sections.findIndex(s => s.title === prefill.sectionTitle) : -1) >= 0
+          ? draft.sections.findIndex(s => s.title === prefill.sectionTitle)
+          : draft.sections.findIndex(s => new RegExp(`${escape(prefill.from)}\\s*${escape(prefill.unit)}`).test(s.text));
+        if (sectionIndex >= 0) {
+          const pattern = new RegExp(`${escape(prefill.from)}\\s*${escape(prefill.unit)}`, "g");
+          const before = draft.sections[sectionIndex];
+          draft.sections[sectionIndex] = {...before, text: before.text.replace(pattern, `${prefill.to} ${prefill.unit}`)};
+          prefilled = `${prefill.from} ${prefill.unit} → ${prefill.to} ${prefill.unit}`;
+        }
+      }
       state.policies.unshift(draft);
       question.revisionKey = policyKey(draft);
-      append(draft,`由提問 ${question.id} 建立，交員工整理。`);
-      append(question,`主管已建立規範修訂案 ${draft.id}。`);
+      append(draft, prefilled ? `由提問 ${question.id} 建立，已依主管草稿預填 ${prefilled}（請校對後送審）。` : `由提問 ${question.id} 建立，交員工整理。`);
+      append(question,`主管已建立規範修訂案 ${draft.id}${prefilled ? `（預填 ${prefilled}）` : ""}。`);
       notify(question.author,`請整理提問 ${question.id} 的規範草稿`,"policies",draft.id);
     } else if (action === "policy.import") {
       ensure(isEmployee(role), "目前角色無法執行這個操作。");
@@ -492,13 +593,15 @@
       const result = answer(state, searchText);
       if (result.status === "answered") {
         const question = {id:next("Q"),author:role,title,context,occurredAt,location,topic,status:"answered",
-          explanation:"系統已依現行生效條文自動比對，未經主管確認，請核對適用條件。",citations:result.citations,
+          createdAt:new Date().toISOString(), replyKind:"general",
+          explanation:result.explanation || "系統已依現行生效條文自動比對，未經主管確認，請核對適用條件。",citations:result.citations,
           reply:composeReply(result.citations),reviewed:{label:"系統自動比對（未經主管確認）",source:"本機規範比對",at:new Date().toISOString()},history:[]};
         state.questions.unshift(question);
         question.history.push(history("系統","系統依現行生效條文自動比對，未經主管審核。"));
         return state;
       }
       const question = {id:next("Q"),author:role,title,context,occurredAt,location,topic,status:"escalated",
+        createdAt:new Date().toISOString(), replyKind:"general",
         explanation:result.explanation || "已送主管確認。",citations:[],reply:"",history:[]};
       state.questions.unshift(question);
       append(question,"員工已提問，已交主管確認答覆。");
@@ -508,15 +611,22 @@
       const question = find(state.questions,data.id);
       ensure(question && questionPending(question),"這筆問答已處理或找不到。");
       const suggestion = questionSuggestion(state,question);
+      let citations = suggestion.citations;
       if (action === "question.confirm") {
-        ensure(data.reviewed === JSON.stringify(suggestion),"條文或建議已變動。請重新打開問答確認。");
         if (data.topic) {
           ensure(questionTopicLabels().includes(data.topic), "請選擇有效的問題主題。");
           question.topic = data.topic;
         }
+        if (Array.isArray(data.citations)) {
+          const keys = [...new Set(data.citations.map(String))];
+          citations = resolveCitationKeys(state, keys);
+          ensure(citations.length === keys.length && keys.length === data.citations.length, "引用條文已變動，請重新打開問答確認。");
+        }
       }
       const reply = clean(data.reply);
       ensure(reply && reply.length <= 8500,"答覆內容過長或空白。");
+      const replyKind = data.replyKind === "case" ? "case" : "general";
+      if (action === "question.confirm" && replyKind === "case") ensure(clean(data.caseReason), "選「個案核准」時請填寫個案理由。");
       if (data.revision && action === "question.confirm") {
         const draft = preparePolicyRevision(state,question,suggestion);
         ensure(draft,"此規範已有新版草稿，或無法從現行條文建立修訂。請取消勾選後確認答覆。");
@@ -526,11 +636,20 @@
         notify("ma","規範修訂草稿待查核｜" + draft.title,"policies",draft.id);
       }
       question.reply = reply;
-      question.citations = suggestion.citations;
+      question.citations = citations;
+      if (action === "question.confirm") {
+        question.replyKind = replyKind;
+        question.caseRecord = replyKind === "case"
+          ? {at:new Date().toISOString(), by:"manager", reason:clean(data.caseReason).slice(0,800)} : null;
+      } else {
+        question.replyKind = question.replyKind || "general";
+      }
       question.explanation = "以下答覆已由主管確認。";
       question.reviewed = {label:suggestion.label,source:data.draftSource || "本機規範比對",at:new Date().toISOString()};
       question.status = "replied";
-      append(question,"主管已確認並送出答覆。");
+      append(question, replyKind === "case"
+        ? `主管以個案核准回覆（理由：${clean(data.caseReason).slice(0,200)}）。`
+        : "主管已確認並以通則回覆送出。");
       notify(question.author,"規範問題已確認回覆：" + question.title,"policies",question.id);
     } else if (action === "question.read") {
       const question = find(state.questions, data.id);
@@ -561,7 +680,8 @@
 
   const model = { date, localDate, people, questionTopics, questionTopic, questionTopicLabels, meetingStatus, taskStatus, policyStatus, questionStatus, seed, dispatch,
     find, currentPolicies, policyKey, visibleTasks, historySort, isEmployee, migrate, restoreSnapshot,
-    languages, hasTranslations, parsePolicyFiles, questionPending, questionSuggestion, preparePolicyRevision, noteWithTasks };
+    languages, hasTranslations, parsePolicyFiles, questionPending, questionSuggestion, preparePolicyRevision, noteWithTasks,
+    semanticSearch, citationKey, resolveCitationKeys, findSimilarQuestion };
   if (typeof module !== "undefined" && module.exports) module.exports = model;
   else globalThis.Taike = model;
 })();

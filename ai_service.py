@@ -88,17 +88,36 @@ def _strip_list_markers(text):
     return "\n".join(re.sub(r"^\s*\d+\s*[.、．)）]\s*", "", line) for line in str(text or "").splitlines())
 
 
-def validate_draft_reply(reply, original, sources=None):
-    """檢查「主管草稿整理稿」：保留原意、可依條文補條件，但不可新增條文以外的數字或限制。"""
+def _draft_conflicts(original, sources):
+    """主管草稿和引用條文同一單位數字不一致（例如草稿寫 2 倍、條文寫 1.5 倍）。"""
+    joined = " ".join(sources or [])
+    source_units = {}
+    for unit, number in _quantities(joined):
+        source_units.setdefault(unit, set()).add(number)
+    conflicts, seen = [], set()
+    for unit, number in _quantities(original):
+        if unit in source_units and number not in source_units[unit] and (unit, number) not in seen:
+            seen.add((unit, number))
+            conflicts.append({"unit": unit, "draft": number,
+                              "source": "、".join(sorted(source_units[unit], key=lambda value: float(value)))})
+    return conflicts
+
+
+def draft_reply_problem(reply, original, sources=None):
+    """回傳整理稿不合格的原因代碼；合格回 None。"""
     reply = str(reply or "").strip()
     original = str(original or "").strip()
     sources = sources or []
-    if not reply or len(reply) > 800 or "依據不足" in reply:
-        return False
+    if not reply:
+        return "empty"
+    if len(reply) > 800:
+        return "too_long"
+    if "依據不足" in reply:
+        return "no_basis"
     body = _strip_list_markers(reply)
     joined = " ".join(sources)
     if _numbers(body) - (_numbers(original) | _numbers(joined)):
-        return False
+        return "bad_number"
     if sources:
         # 同一單位的數字要和條文一致（條文有寫的單位，不能用成別的數字）。
         source_units = {}
@@ -106,19 +125,24 @@ def validate_draft_reply(reply, original, sources=None):
             source_units.setdefault(unit, set()).add(number)
         for unit, number in _quantities(body):
             if unit in source_units and number not in source_units[unit]:
-                return False
+                return "bad_quantity"
         # 「N 倍」不可自創，也不可和條文打架。
         compact_reply = body.replace(" ", "").replace("\u3000", "")
         compact_source = joined.replace(" ", "").replace("\u3000", "")
         compact_original = original.replace(" ", "").replace("\u3000", "")
         for ratio in re.findall(r"\d+(?:\.\d+)?倍", compact_reply):
             if ratio not in compact_source and ratio not in compact_original:
-                return False
+                return "bad_ratio"
         # 不可把條文和原稿都沒有的嚴格限制加進回答。
         for word in ("不得", "不可", "必須", "上限", "除外"):
             if _has_word(body, word) and not (_has_word(joined, word) or _has_word(original, word)):
-                return False
-    return True
+                return "added_limit"
+    return None
+
+
+def validate_draft_reply(reply, original, sources=None):
+    """檢查「主管草稿整理稿」：保留原意、可依條文補條件，但不可新增條文以外的數字或限制。"""
+    return draft_reply_problem(reply, original, sources) is None
 
 
 def validate_policy_reply(reply, question_title, sources):
@@ -162,6 +186,10 @@ def generate_reply(snapshot, payload):
             return {"reply": fallback, "source_extract": True}
         return {"insufficient": True, "reason": "no_sources"}
     if original:
+        if sources:
+            conflicts = _draft_conflicts(original, sources)
+            if conflicts:
+                return {"insufficient": True, "mode": "polish", "reason": "conflict", "conflicts": conflicts}
         question_text = question["title"] + ("\n" + question.get("context", "") if question.get("context") else "")
         structured = bool(re.search(r"超過|放寬|上限|倍|自行吸收|例外|認定", original))
         if sources and structured:
@@ -194,15 +222,17 @@ def generate_reply(snapshot, payload):
         reply = reply.replace("**", "")
         reply = "\n".join(line.strip() for line in reply.splitlines()
                           if line.strip() and not re.match(r"^(員工問題|引用條文|主管草稿|草稿|問題)\s*[：:]", line.strip())).strip()
-        reply = re.sub(r"^(整理後的回覆|正式回覆|回覆|回答)\s*[：:]\s*", "", reply).strip()
+        reply = re.sub(r"^(整理後的回覆|正式回覆|改後回覆|回覆如下|回覆|回答)\s*[：:]\s*", "", reply).strip()
         def content_key(text):
             return re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", text or "")
         if reply == original or content_key(reply) == content_key(original):
             return {"insufficient": True, "mode": "polish", "reason": "no_change"}
         if structured and len(re.findall(r"(?m)^\s*[1-3１-３]\s*[.、．)）]", reply)) < 3:
-            return {"insufficient": True, "mode": "polish", "reason": "rewrite_failed"}
-        if not validate_draft_reply(reply, original, sources):
-            return {"insufficient": True, "mode": "polish", "reason": "rewrite_failed"}
+            return {"insufficient": True, "mode": "polish", "reason": "bad_format"}
+        problem = draft_reply_problem(reply, original, sources)
+        if problem:
+            reason = "added_rule" if problem in ("bad_number", "bad_quantity", "bad_ratio", "added_limit", "no_basis") else "rewrite_failed"
+            return {"insufficient": True, "mode": "polish", "reason": reason, "detail": problem}
         return {"reply": reply, "mode": "polish"}
     data = json.dumps({"問題":question["title"],"條文":sources},ensure_ascii=False).replace("<", "＜")
     prompt = ("<|im_start|>system\n你是公司行政人員。只依給定條文，用繁體中文直接回答員工，保留原文數字和所有限制條件。"

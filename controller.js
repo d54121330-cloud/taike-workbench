@@ -203,8 +203,16 @@
     if (action === "meeting.save" || action === "policy.save") payload.source = data.get("file")?.name || data.get("source");
     if (action === "meeting.save") payload.tasks = readRows(target,'[data-item="assignment"]',{id:"task-id",title:"task-title",assignee:"assignee",due:"due"});
     if (action === "policy.save") payload.sections = readRows(target,'[data-item="clause"]',{title:"section-title",text:"section-text",page:"page",keywords:"keywords"});
-    if (action === "policy.fromQuestion") payload.key = data.get("policy-key");
-    if (action === "question.confirm") payload.revision = data.has("revision");
+    if (action === "policy.fromQuestion") {
+      payload.key = data.get("policy-key");
+      try { payload.prefill = JSON.parse(data.get("prefill") || "{}"); } catch { payload.prefill = {}; }
+    }
+    if (action === "question.confirm") {
+      payload.revision = data.has("revision");
+      payload.citations = [...target.querySelectorAll('input[name="citation"]:checked')].map(input => input.value);
+      payload.replyKind = data.get("replyKind") || "general";
+      payload.caseReason = data.get("caseReason") || "";
+    }
     const submitter = target.querySelector('[type="submit"]');
     if (busy || submitter?.disabled) return;
     busy = true;
@@ -241,11 +249,24 @@
         showToast(action === "reset" ? "已還原模擬資料。" : "已匯入完整備份。");
         return;
       }
+      if (action === "question.ask") {
+        const similar = M.findSimilarQuestion(state, payload.title, payload.context, role)[0];
+        if (similar && window.confirm(`這題和已有提問 ${similar.question.id}「${similar.question.title}」很像（相似度 ${Math.round(similar.similarity * 100)}%）。\n按「確定」直接看那則既有問答；按「取消」仍要提出新問題。`)) {
+          modal.close();
+          openQuestion(similar.question.id);
+          showToast(`已開啟相似問答 ${similar.question.id}。`);
+          return;
+        }
+      }
       await apply(action,payload,prefixes[action]);
       if (action === "question.ask") {
         const asked = state.questions[0];
         openQuestion(asked.id);
         showToast(asked.status === "answered" ? "已依生效條文自動回覆。" : "已送主管確認。");
+      }
+      if (action === "policy.fromQuestion") {
+        showToast("已建立修訂草稿" + (payload.prefill?.to ? `並預填 ${payload.prefill.from} ${payload.prefill.unit} → ${payload.prefill.to} ${payload.prefill.unit}` : "") + "。");
+        openQuestion(id);
       }
       if (["meeting.check","meeting.languages","meeting.sent"].includes(action)) openMeeting(id);
     } catch (error) {
@@ -262,6 +283,164 @@
     if (!btn || !reply) return;
     const changed = reply.value.trim() !== String(reply.defaultValue || "").trim();
     btn.textContent = changed ? "用本機 AI 幫我整理成正式回覆" : "用本機 AI 找條文並起草";
+  }
+  function selectedQuestionCitations(form) {
+    const keys = [...form.querySelectorAll('input[name="citation"]:checked')].map(input => input.value);
+    return M.resolveCitationKeys(state, keys);
+  }
+  function computeDiffOps(before, after) {
+    const n = before.length, m = after.length;
+    if (!n || !m || n * m > 400000) return null;
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        dp[i][j] = before[i] === after[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (before[i] === after[j]) { ops.push([0, before[i]]); i += 1; j += 1; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push([-1, before[i]]); i += 1; }
+      else { ops.push([1, after[j]]); j += 1; }
+    }
+    while (i < n) ops.push([-1, before[i++]]);
+    while (j < m) ops.push([1, after[j++]]);
+    return ops;
+  }
+  function renderAiDiff(form, before, after) {
+    const box = form.querySelector("[data-ai-diff]");
+    if (!box) return;
+    box.replaceChildren();
+    if (!before.trim()) { box.hidden = true; return; }
+    box.hidden = false;
+    const countBefore = before.replace(/\s/g, "").length, countAfter = after.replace(/\s/g, "").length;
+    const pct = countBefore ? Math.round((countAfter - countBefore) / countBefore * 100) : 0;
+    const head = document.createElement("div");
+    head.className = "ai-diff-head";
+    head.textContent = `AI 修改對照：原稿 ${countBefore} 字 → 整理後 ${countAfter} 字（${pct >= 0 ? "+" : ""}${pct}%）；紅色是刪掉、綠色是新增`;
+    box.appendChild(head);
+    const body = document.createElement("div");
+    body.className = "ai-diff-body";
+    const ops = computeDiffOps(before, after);
+    if (!ops) { body.textContent = after; box.appendChild(body); return; }
+    let runType = ops[0][0], runText = "";
+    const flush = () => {
+      if (!runText) return;
+      const el = document.createElement(runType === 0 ? "span" : runType === 1 ? "ins" : "del");
+      el.textContent = runText;
+      body.appendChild(el);
+      runText = "";
+    };
+    for (const [type, ch] of ops) { if (type !== runType) { flush(); runType = type; } runText += ch; }
+    flush();
+    box.appendChild(body);
+  }
+  function hideConflict(form) {
+    const box = form.querySelector("#ai-conflict");
+    if (!box) return;
+    box.hidden = true;
+    box.replaceChildren();
+  }
+  function showConflictCard(form, result, citations) {
+    const box = form.querySelector("#ai-conflict");
+    const conflict = result.conflicts?.[0];
+    if (!box || !conflict) return;
+    box.replaceChildren();
+    box.hidden = false;
+    const cite = citations.find(item => item.text.replace(/,/g, "").includes(String(conflict.source))) || citations[0];
+    const prefill = cite ? {
+      policyKey: `${cite.id}@${cite.version}`, unit: conflict.unit, from: String(conflict.source),
+      to: String(conflict.draft), sectionTitle: cite.title,
+      summary: `${cite.title}：${conflict.source} ${conflict.unit} → ${conflict.draft} ${conflict.unit}`,
+    } : null;
+    modal._conflict = { prefill, conflict, qid: form.dataset.id };
+    const title = document.createElement("p");
+    title.className = "ai-conflict-title";
+    title.textContent = `草稿和引用條文數字不一致：草稿寫 ${conflict.draft} ${conflict.unit}，現行條文寫 ${conflict.source} ${conflict.unit}。`;
+    box.appendChild(title);
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "這題先停下來是對的：請選「依現行條文改寫」、先「建立修訂案」，或用「個案核准」回覆並記錄理由。";
+    box.appendChild(hint);
+    const row = document.createElement("div");
+    row.className = "ai-conflict-actions";
+    const addButton = (label, actionKind, className = "secondary") => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `button ${className}`;
+      btn.dataset.do = actionKind;
+      btn.dataset.id = form.dataset.id || "";
+      btn.textContent = label;
+      row.appendChild(btn);
+    };
+    addButton(`依現行條文改寫（${conflict.source} ${conflict.unit}）`, "question-ai-policy", "primary-button");
+    if (prefill) addButton(`建立修訂案（${conflict.source}→${conflict.draft} ${conflict.unit}）`, "question-conflict-revise");
+    addButton("用個案核准回覆", "question-conflict-case");
+    box.appendChild(row);
+  }
+  async function requestQuestionAi(form, q, policyOnly = false) {
+    const reply = form.elements.reply;
+    const status = form.querySelector("[data-ai-status]");
+    const resultBox = form.querySelector("[data-ai-result]");
+    const preview = form.querySelector("[data-ai-preview]");
+    const diffBox = form.querySelector("[data-ai-diff]");
+    const sourcesBox = form.querySelector("[data-ai-sources]");
+    const buttons = [...form.querySelectorAll('[data-do="question-ai"],[data-do="question-ai-policy"]')];
+    const say = text => { status.textContent = text; };
+    if (!localServer) return say("本機 AI 未連線，仍可直接撰寫並送出。");
+    const before = reply.value;
+    const pristine = policyOnly || before.trim() === String(reply.defaultValue || "").trim();
+    const sentOriginal = pristine ? "" : before.trim();
+    if (sentOriginal.length > 1800) return say("AI 整理最多 1,800 字；原稿未變更。");
+    const draft = M.questionSuggestion(state, q);
+    const citations = selectedQuestionCitations(form);
+    hideConflict(form);
+    resultBox.hidden = true;
+    if (diffBox) { diffBox.hidden = true; diffBox.replaceChildren(); }
+    preview.value = "";
+    buttons.forEach(btn => { btn.disabled = true; });
+    say(policyOnly ? "正在依勾選的現行條文重新改寫，約需 10～30 秒…"
+      : pristine ? "正在用本機 AI 依條文起草，約需 10～30 秒…"
+      : "正在讀懂你的草稿、修正錯字，並依條文整理成正式回覆（約 10～30 秒）…");
+    try {
+      const response = await fetch("/api/draft", {method:"POST", headers:{"Content-Type":"application/json","X-Taike-Local":"draft"},
+        body: JSON.stringify({id:q.id, revision, citations, original: sentOriginal, fallback: draft.reply || ""})});
+      const result = await response.json();
+      if (!form.isConnected || !modal.open || role !== "manager") return;
+      if (!response.ok || (sentOriginal && result.mode !== "polish")) throw new Error();
+      if (result.insufficient || !result.reply) {
+        if (result.reason === "conflict") {
+          showConflictCard(form, result, citations);
+          return say("草稿和引用條文數字不一致，請選下面的處理方式。");
+        }
+        const messages = {
+          no_change: "沒有實質修改（只加標點不算整理）",
+          no_sources: "目前沒有勾選可引用的生效條文，請先勾選條文或自行撰寫",
+          added_rule: "AI 多加了草稿和條文沒有的規定或數字，已退回",
+          bad_format: "AI 這次沒有照三點條列格式輸出，已退回（可再按一次）",
+          rewrite_failed: "本機 AI 整理後和條文對不上，已退回",
+        };
+        return say((messages[result.reason] || "本機 AI 這次沒整理成功") + "；原稿未變更。");
+      }
+      preview.value = result.reply;
+      preview.dataset.original = before;
+      preview.dataset.source = result.source_extract ? "處理建議範本（非 AI 推論，待主管確認）"
+        : result.mode === "polish" ? "本機 AI 依你的草稿＋引用條文整理（待主管確認）"
+        : "本機 AI 依條文起草（待主管確認）";
+      if (sentOriginal) renderAiDiff(form, sentOriginal, result.reply);
+      if (sourcesBox) sourcesBox.textContent = citations.length
+        ? `引用條文（${citations.length} 條）：${citations.map(item => item.title).join("、")}`
+        : "沒有勾選引用條文。";
+      resultBox.hidden = false;
+      say(result.source_extract ? "這題本機 AI 判斷需先釐清條文，已提供處理建議範本；請確認後再決定是否套用。"
+        : result.mode === "polish" ? "已讀懂你的草稿並依條文整理；請先看修改對照再決定是否採用。"
+        : "已依條文起草；請先比較建議與原稿，再決定是否採用。");
+    } catch {
+      if (form.isConnected && modal.open) say("本機 AI 暫時無法使用；你的原稿未變更，仍可直接送出。");
+    } finally {
+      buttons.forEach(btn => { btn.disabled = false; });
+    }
   }
   document.addEventListener("input", event => {
     if (event.target.id === "work-search") V.searchWork(event.target.value, event.target);
@@ -478,9 +657,9 @@
         if (p) openPolicy(M.policyKey(p));
       }
     }
-    else if (kind === "question-ai" || kind === "question-ai-apply") {
+    else if (kind === "question-ai" || kind === "question-ai-policy" || kind === "question-ai-apply") {
       const form = action.closest('form[data-form="question.confirm"]');
-      const q = M.find(state.questions,form?.dataset.id);
+      const q = M.find(state.questions, form?.dataset.id);
       if (role !== "manager" || !form || !q || !M.questionPending(q)) return;
       const reply = form.elements.reply;
       const status = form.querySelector("[data-ai-status]");
@@ -496,50 +675,44 @@
         reply.value = preview.value;
         form.elements.draftSource.value = preview.dataset.source;
         resultBox.hidden = true;
+        hideConflict(form);
         say("已採用建議，仍可修改；不會自動發送。");
         syncQuestionAiLabel();
         reply.focus();
         return;
       }
-      const before = reply.value;
-      const original = before.trim();
-      // 草稿還是預填內容（或空白）→ 依條文起草；主管寫過草稿 → 讀懂意思、修正語音錯字，再依條文整理成正式回覆。
-      const pristine = before.trim() === String(reply.defaultValue || "").trim();
-      const sentOriginal = pristine ? "" : original;
-      if (!localServer) return say("本機 AI 未連線，仍可直接撰寫並送出。");
-       if (sentOriginal.length > 1800) return say("AI 整理最多 1,800 字；原稿未變更。");
-      const draft = M.questionSuggestion(state,q);
-      resultBox.hidden = true;
-      action.disabled = true;
-       preview.value = "";
-       say(pristine ? "正在用本機 AI 依條文起草，約需 10～30 秒…" : "正在讀懂你的草稿、修正錯字，並依條文整理成正式回覆（約 10～30 秒）…");
-      try {
-        const response = await fetch("/api/draft",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"draft"},
-           body:JSON.stringify({id:q.id,revision,citations:draft.citations,original:sentOriginal,fallback:draft.reply || ""})});
-        const result = await response.json();
-        if (!form.isConnected || !modal.open || role !== "manager") return;
-        if (!response.ok || (sentOriginal && result.mode !== "polish")) throw new Error();
-         if (result.insufficient || !result.reply) {
-           const messages = {
-             no_change: "沒有實質修改，不另列 AI 建議。",
-             no_sources: "目前沒有可引用的生效條文，請主管自行撰寫或轉交人事部（馬邦德）。",
-             rewrite_failed: "本機 AI 整理後和引用條文對不上（可能改到數字或加了規定）。"};
-           return say((messages[result.reason] || "本機 AI 建議未通過條文核對。") + "原稿未變更，仍可直接撰寫或再按一次。");
-         }
-        preview.value = result.reply;
-        preview.dataset.original = before;
-         preview.dataset.source = result.source_extract ? "處理建議範本（非 AI 推論，待主管確認）"
-           : result.mode === "polish" ? "本機 AI 依你的草稿＋引用條文整理（待主管確認）"
-           : "本機 AI 依條文起草（待主管確認）";
-        resultBox.hidden = false;
-        say(result.source_extract ? "這題本機 AI 判斷需先釐清條文，已提供處理建議範本；請確認後再決定是否套用。"
-          : result.mode === "polish" ? "已讀懂你的草稿並依條文整理；請先比較再決定是否採用。"
-          : "已依條文起草；請先比較建議與原稿，再決定是否採用。");
-      } catch {
-        if (form.isConnected && modal.open) say("本機 AI 暫時無法使用；你的原稿未變更，仍可直接送出。");
-      } finally {
-        action.disabled = false;
+      await requestQuestionAi(form, q, kind === "question-ai-policy");
+    }
+    else if (kind === "reply-template") {
+      const form = action.closest('form[data-form="question.confirm"]');
+      if (!form || role !== "manager") return;
+      const reply = form.elements.reply;
+      reply.value = action.dataset.text || "";
+      reply.dispatchEvent(new Event("input", {bubbles: true}));
+      if (action.dataset.template === "個案核准") {
+        const radio = form.querySelector('input[name="replyKind"][value="case"]');
+        if (radio) radio.checked = true;
+        form.elements.caseReason?.focus();
+      } else {
+        reply.focus();
       }
+    }
+    else if (kind === "question-conflict-revise") {
+      const info = modal._conflict;
+      if (!info?.prefill) return V.showToast("找不到可以預填的條文。");
+      revisionForm(id, info.prefill);
+    }
+    else if (kind === "question-conflict-case") {
+      const form = action.closest('form[data-form="question.confirm"]');
+      if (!form || role !== "manager") return;
+      const radio = form.querySelector('input[name="replyKind"][value="case"]');
+      if (radio) radio.checked = true;
+      const reply = form.elements.reply;
+      if (!reply.value.trim() || reply.value.trim() === String(reply.defaultValue || "").trim()) {
+        reply.value = "本案經主管個案核准，得依實際情況辦理；此為個案處理，不作為通則。";
+        reply.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+      form.elements.caseReason?.focus();
     }
     else if (kind === "meeting-ai-translate") {
       const form = action.closest('form[data-form="meeting.languages"]');

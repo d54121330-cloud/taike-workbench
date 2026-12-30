@@ -662,3 +662,27 @@ details[open] > summary { margin-bottom: 9px; }
 .minutes-info th { width: 108px; background: #f4f1e6; white-space: nowrap; font-weight: 700; }
 .minutes-list { margin: 4px 0 10px; padding-left: 20px; }
 .minutes-list li { margin: 3px 0; }
+
+/* ── 問答：可選引用條文、常用範本、衝突提示、修改對照、個案核准 ── */
+.cite-panel strong { display:block; margin-bottom:8px; }
+.cite-picker { display:grid; gap:8px; max-height:220px; overflow:auto; margin-top:8px; padding-right:4px; }
+.cite-item { display:flex; gap:10px; align-items:flex-start; padding:9px 11px; border:1px solid #ded8c6; border-radius:9px; background:#fffdf6; cursor:pointer; font-size:.88rem; line-height:1.5; }
+.cite-item input { margin-top:4px; width:16px; height:16px; flex:none; accent-color:var(--primary); }
+.cite-item span { display:grid; gap:2px; }
+.cite-item strong { margin:0; font-size:.9rem; }
+.cite-item small { color:var(--muted); font-size:.78rem; }
+.cite-item em { font-style:normal; color:#33443e; }
+.template-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
+.template-row .hint { margin:0; }
+.template-chip { font-size:.85rem; padding:6px 12px; }
+.reply-kind { margin:10px 0 4px; padding:10px 14px; border:1px solid #ded8c6; border-radius:10px; display:grid; gap:7px; }
+.reply-kind legend { font-size:.88rem; font-weight:800; padding:0 5px; }
+.ai-conflict { margin:12px 0; padding:14px 16px; border:2px solid #b3452a; border-radius:12px; background:#fff4ee; }
+.ai-conflict-title { margin:0 0 6px; font-weight:900; color:#8f2f19; line-height:1.55; }
+.ai-conflict .hint { margin:0 0 10px; color:#6a3a24; font-size:.88rem; }
+.ai-conflict-actions { display:flex; flex-wrap:wrap; gap:9px; }
+.ai-diff { margin-top:10px; padding:11px 13px; border:1px dashed #cfc7b4; border-radius:9px; background:#fbf8ef; font-size:.9rem; line-height:1.7; }
+.ai-diff-head { margin-bottom:6px; color:var(--muted); font-size:.82rem; font-weight:700; }
+.ai-diff-body { white-space:pre-wrap; }
+.ai-diff del { background:#f7d9df; color:#9b2639; text-decoration:line-through; }
+.ai-diff ins { background:#dff0e8; color:var(--primary-ink); text-decoration:none; }

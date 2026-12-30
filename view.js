@@ -193,7 +193,21 @@
   }
   const questionNewReply = (q) => role === q.author && ["answered","replied"].includes(q.status) &&
     state.notices.some(n => n.to === role && n.area === "policies" && n.code === q.id && !n.read);
+  const questionWaitDays = (q) => {
+    const raw = q.createdAt || q.history?.[0]?.at || q.occurredAt;
+    if (!raw) return 0;
+    const startDay = Date.parse(`${M.localDate(raw)}T00:00:00Z`);
+    const today = Date.parse(`${M.date}T00:00:00Z`);
+    return Math.max(0, Math.round((today - startDay) / 86400000));
+  };
+  const waitBadge = (q) => {
+    const days = questionWaitDays(q);
+    return `<span class="badge ${days >= 3 ? "red" : days >= 1 ? "amber" : "gray"}">已等 ${days} 天</span>`;
+  };
+  const replyKindBadge = (q) => q.status === "replied"
+    ? marker(q.replyKind === "case" ? "個案核准" : "通則回覆", q.replyKind === "case" ? "amber" : "blue") : "";
   const canCloseQuestion = (q) => ["answered","replied"].includes(q.status) && !q.archivedAt &&
+    (role === q.author || role === "manager") &&
     (!q.revisionKey || state.policies.some(p => M.policyKey(p) === q.revisionKey && ["approved","retired"].includes(p.status)));
   function policyView() {
     const employee = M.isEmployee(role);
@@ -201,7 +215,7 @@
       const rank = q => questionNewReply(q) ? 0 : M.questionPending(q) ? 1 : 2;
       const questions = state.questions.filter(q => q.author === role && !q.archivedAt).sort((a, b) => rank(a) - rank(b));
       const qRows = questions.map(q =>
-        `<tr class="${M.questionPending(q) ? "pending-row" : ""}"><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${questionNewReply(q) ? marker("新回覆","amber") + " " : ""}${marker(M.questionStatus[q.status],toneQuestion(q.status))}</td><td>${linkButton("查看","open-question",q.id)}${canCloseQuestion(q) ? ` ${button("結束","question-archive",{id:q.id,kind:"inline"})}` : ""}</td></tr>`);
+        `<tr class="${M.questionPending(q) ? "pending-row" : ""}"><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${questionNewReply(q) ? marker("新回覆","amber") + " " : ""}${marker(M.questionStatus[q.status],toneQuestion(q.status))} ${replyKindBadge(q)}</td><td>${linkButton("查看","open-question",q.id)}${canCloseQuestion(q) ? ` ${button("結束","question-archive",{id:q.id,kind:"inline"})}` : ""}</td></tr>`);
       const archivedQuestions = state.questions.filter(q => q.author === role && q.archivedAt);
       const archiveGroups = groupedQuestions(archivedQuestions);
       const archiveBody = archiveGroups.length ? archiveGroups.map(([topic, list]) =>
@@ -226,13 +240,17 @@
     const escalated = state.questions.filter(M.questionPending);
     const review = state.policies.filter(p => p.status === "review");
     const queueRows = escalated.map(q =>
-      `<tr class="pending-row"><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${escape(M.people[q.author].name)}</td><td>${escape(M.questionSuggestion(state,q).label)}</td><td>${linkButton("審閱並回覆","open-question",q.id)}</td></tr>`);
-    const queue = info("待我回覆的問答",table(["問題","主題","提出人","處理建議","操作"],queueRows,"目前沒有待回覆的問答。"));
+      `<tr class="pending-row"><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${escape(M.people[q.author].name)}</td><td class="nowrap">${waitBadge(q)}</td><td>${escape(M.questionSuggestion(state,q).label)}</td><td>${linkButton("審閱並回覆","open-question",q.id)}</td></tr>`);
+    const queue = info("待我回覆的問答",table(["問題","主題","提出人","已等","處理建議","操作"],queueRows,"目前沒有待回覆的問答。"));
     const pList = policyTable("待我核准的規範", review, "目前沒有待核准的規範。",{showStage:false});
     const answered = state.questions.filter(q => !M.questionPending(q) && !q.archivedAt);
     const answeredRows = answered.map(q =>
-      `<tr><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${escape(M.people[q.author].name)}</td><td>${marker(M.questionStatus[q.status],toneQuestion(q.status))}</td><td>${linkButton("查看","open-question",q.id)}${canCloseQuestion(q) ? ` ${button("結束","question-archive",{id:q.id,kind:"inline"})}` : ""}</td></tr>`);
+      `<tr><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${escape(M.people[q.author].name)}</td><td>${marker(M.questionStatus[q.status],toneQuestion(q.status))} ${replyKindBadge(q)}</td><td>${linkButton("查看","open-question",q.id)}${canCloseQuestion(q) ? ` ${button("結束","question-archive",{id:q.id,kind:"inline"})}` : ""}</td></tr>`);
     const answeredList = answered.length ? `<details class="archive-panel"><summary>已回覆提問（${answered.length} 筆）</summary>${table(["問題","主題","提出人","狀態","操作"],answeredRows,"")}</details>` : "";
+    const cases = state.questions.filter(q => q.replyKind === "case" && q.caseRecord);
+    const caseRows = cases.map(q =>
+      `<tr><td class="nowrap">${escape(safeStamp(q.caseRecord.at))}</td><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.people[q.author].name)}</td><td class="nowrap">${escape(M.people[q.caseRecord.by]?.name || "主管")}</td><td>${escape(q.caseRecord.reason)}</td><td>${linkButton("查看","open-question",q.id)}</td></tr>`);
+    const caseList = cases.length ? info("個案核准紀錄",table(["日期","問題","提問人","主管","理由","操作"],caseRows,"")) : "";
     const archivedQuestions = state.questions.filter(q => q.archivedAt);
     const archiveGroups = groupedQuestions(archivedQuestions);
     const archiveBody = archiveGroups.length ? archiveGroups.map(([topic, list]) =>
@@ -241,7 +259,7 @@
     const questionArchive = `<details class="archive-panel"><summary>已結束問答（${archivedQuestions.length} 筆・依主題）</summary>${searchRow("搜尋已結束問答…")}${archiveBody}</details>`;
     return `
       <div class="page-head"><div><h1>規範與問答（主管）</h1><p>這裡只顯示需要你判斷的例外問題與待核准規範。</p></div></div>
-      <div class="stack">${queue}${pList}${answeredList}${questionArchive}</div>
+      <div class="stack">${queue}${pList}${caseList}${answeredList}${questionArchive}</div>
     `;
   }
   function noticeLink(n) {
@@ -497,27 +515,51 @@
   }
   function openQuestion(id, generated) {
     const q = M.find(state.questions,id);
-    if (!q || (M.isEmployee(role) && q.author !== role)) return;
+    const publicAnswer = ["answered","replied"].includes(q?.status);
+    if (!q || (M.isEmployee(role) && q.author !== role && !publicAnswer)) return;
     const quote = (c) => `<div class="quote"><strong>${escape(c.title)}</strong><p>${escape(c.text)}</p><small>${escape(c.id)} ・第 ${c.version} 版 ・第 ${escape(c.page)} 頁</small></div>`;
     if (role === "manager" && M.questionPending(q)) {
       const draft = M.questionSuggestion(state,q);
       const insufficient = !draft.citations.length;
-      const sourcesHtml = draft.citations.length ? draft.citations.map(quote).join("") : "<p>目前無可引用的生效條文。</p>";
       const currentTopic = M.questionTopic(state,q);
       const topicSelect = `<label class="topic-select">主題分類（結束時歸在這個主題底下）<select name="topic">${M.questionTopicLabels().map(label => `<option value="${escape(label)}"${label === currentTopic ? " selected" : ""}>${escape(label)}</option>`).join("")}</select></label>`;
-      const body = questionContext(q) + topicSelect + `<details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿沒改過會依條文起草；你自己寫過草稿（含語音錯字、口語）時，會讀懂意思、修正用詞（例如「豪金倉」改成「豪華經濟艙」）並依引用條文整理成正式回覆。草稿可再改，送出仍由主管決定。</p></details>
-        <div class="ai-action"><span class="ai-status" data-ai-status="idle">可先撰寫，或讓本機 AI 幫忙。</span>${button("用本機 AI 找條文並起草","question-ai",{id:q.id,kind:"secondary"})}</div>
+      const citeOptions = M.currentPolicies(state).flatMap(policy => (policy.sections || []).map((section, index) => ({
+        key: M.citationKey(policy,section,index),
+        citation: {id:policy.id,version:policy.version,page:section.page,title:section.title,text:section.text},
+      })));
+      const citedKeys = new Set((draft.citations || []).map(c => citeOptions.find(o =>
+        o.citation.id === c.id && o.citation.version === c.version && o.citation.page === c.page && o.citation.title === c.title)?.key).filter(Boolean));
+      const citationRows = citeOptions.map(o =>
+        `<label class="cite-item"><input type="checkbox" name="citation" value="${escape(o.key)}"${citedKeys.has(o.key) ? " checked" : ""}><span><strong>${escape(o.citation.title)}</strong><small>${escape(o.citation.id)}・第 ${o.citation.version} 版・第 ${escape(o.citation.page)} 頁</small><em>${escape(o.citation.text.length > 90 ? o.citation.text.slice(0,90) + "…" : o.citation.text)}</em></span></label>`).join("");
+      const templates = [
+        ["補資料","請補充適用的行程、日期、相關證明與金額，再送人事部（馬邦德）確認；確認前請保留單據。"],
+        ["轉人事部","這題需要人事部（馬邦德）確認後回覆，已轉交人事部處理。"],
+        ["個案核准","本案經主管個案核准，得依實際情況辦理；此為個案處理，不作為通則。"],
+      ];
+      const templateRow = templates.map(([label,text]) =>
+        `<button type="button" class="button inline template-chip" data-do="reply-template" data-template="${escape(label)}" data-text="${escape(text)}">${escape(label)}</button>`).join("");
+      const body = questionContext(q) + topicSelect +
+        `<details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿沒改過會依條文起草；你自己寫過草稿（含語音錯字、口語）時，會讀懂意思、修正用詞並依勾選的引用條文整理。遇到上限／放寬題會輸出三點條列；草稿和條文數字衝突時會先停下來問你要怎麼處理。送出仍由主管決定。</p></details>
+        <div class="ai-action"><span class="ai-status" data-ai-status="idle">可先撰寫、套用範本，或讓本機 AI 幫忙。</span>${button("用本機 AI 找條文並起草","question-ai",{id:q.id,kind:"secondary"})}</div>
+        <div id="ai-conflict" class="ai-conflict" hidden></div>
         <div class="ai-result" data-ai-result hidden>
           <div class="ai-preview-wrap"><label>AI 建議內容（預覽，點「套用」填入回答草稿）</label><textarea data-ai-preview readonly rows="6"></textarea></div>
-          <div class="ai-sources" data-ai-sources>${sourcesHtml}</div>
+          <div class="ai-diff" data-ai-diff hidden></div>
+          <div class="ai-sources" data-ai-sources></div>
           <div class="dialog-actions">${button("套用到回答草稿","question-ai-apply",{id:q.id,kind:"primary-button"})}${button("捨棄","close-ai",{kind:"inline"})}</div>
         </div>
         <input type="hidden" name="draftSource" value="${escape(draft.reply ? "處理建議範本（待主管確認）" : "主管自行撰寫")}">
-        <input type="hidden" name="reviewed" value="${escape(JSON.stringify(draft))}">
         <div class="quote"><strong>處理建議｜${escape(insufficient ? "請交人事部查核" : draft.label)}</strong><p>${escape(insufficient ? "尚無足夠依據判定此個案，請交人事部（馬邦德）確認後由主管批審。" : draft.reason)}</p></div>
-        ${draft.citations.length ? `<details class="quote" open><summary>引用條文（${draft.citations.length} 條）</summary>${sourcesHtml}</details>` : ""}
+        <div class="quote cite-panel"><strong>引用條文（可勾選要讓 AI 與員工看到的條文）</strong>
+          <div class="cite-picker">${citationRows || '<p class="empty">目前沒有可引用的生效條文。</p>'}</div></div>
+        <div class="template-row"><span class="hint">常用回覆範本：</span>${templateRow}</div>
         ${area("reply","回答草稿",draft.reply || "",'required maxlength="8500" rows="6"')}
-        ${draft.proposal ? `<label class="check"><input type="checkbox" name="revision"><span>同時建立規範修訂草稿（新增「航程臨界值處理」）</span></label>` : ""}
+        <fieldset class="reply-kind"><legend>回覆性質</legend>
+          <label class="check"><input type="radio" name="replyKind" value="general" checked><span>通則回覆（依條文，適用所有人）</span></label>
+          <label class="check"><input type="radio" name="replyKind" value="case"><span>個案核准（只適用這一件，要寫理由）</span></label>
+        </fieldset>
+        <label>個案理由（選「個案核准」時必填）<textarea name="caseReason" maxlength="500" rows="2"></textarea></label>
+        ${q.revisionKey ? `<p class="hint">已建立關聯修訂案 ${escape(q.revisionKey)}。</p>` : draft.proposal ? `<label class="check"><input type="checkbox" name="revision"><span>同時建立規範修訂草稿（新增「航程臨界值處理」）</span></label>` : ""}
       `;
       open(q.title,`審閱問答草稿 ・ ${q.id} ・提問人 ${M.people[q.author].name}`,form("question.confirm",body,"確認並發送",id));
       return;
@@ -529,9 +571,12 @@
     const archivedNotice = q.archivedAt ? `<p class="hint">此提問已於 ${escape(stamp(q.archivedAt))} 結束。</p>` : "";
     const citations = q.citations.length ? `<details class="quote"><summary>引用條文（${q.citations.length} 條）</summary>${q.citations.map(quote).join("")}</details>` : "";
     const history = q.status === "answered" ? "" : (q.history.length ? `<details class="history-details"><summary>處理紀錄（${q.history.length} 筆）</summary>${timeline(q.history, false)}</details>` : "");
-    open("提問詳情",`${q.id} ・${M.people[q.author].name}`,
+    const replyLabel = q.status === "answered" ? "系統依條文自動比對（未經主管確認）"
+      : q.replyKind === "case" ? "主管個案核准（僅適用本案）" : "主管通則回覆";
+    const caseInfo = q.caseRecord ? `<p class="hint">個案紀錄：${escape(M.people[q.caseRecord.by]?.name || "主管")} ・${escape(stamp(q.caseRecord.at))} ・理由：${escape(q.caseRecord.reason)}</p>` : "";
+    open("提問詳情",`${q.id} ・${M.people[q.author].name}${q.replyKind ? ` ・${q.replyKind === "case" ? "個案核准" : "通則回覆"}` : ""}`,
       `<h3>${escape(q.title)}</h3>` + questionContext(q) + `<p>${escape(q.explanation)}</p>` +
-      (q.reply ? `<div class="quote"><strong>${q.status === "answered" ? "系統依條文自動比對（未經主管確認）" : "主管個案答覆"}</strong><p class="preserve-lines">${escape(q.reply)}</p></div>` : "") +
+      (q.reply ? `<div class="quote"><strong>${replyLabel}</strong><p class="preserve-lines">${escape(q.reply)}</p>${caseInfo}</div>` : "") +
       citations + archivedNotice +
       (q.revisionKey ? `<p>關聯修訂案 ${escape(q.revisionKey)}${!M.isEmployee(role) ? " " + linkButton("查看修訂案","open-policy",q.revisionKey) : ""}</p>` : "") + history + action);
   }
@@ -581,10 +626,13 @@
     download(`${id}-歸檔.json`,JSON.stringify(meeting,null,2),"application/json");
     showToast("已匯出會議歸檔資料。");
   }
-  function revisionForm(id) {
-    const options = M.currentPolicies(state).map(p => `<option value="${escape(M.policyKey(p))}">${escape(p.title)}</option>`).join("");
+  function revisionForm(id, prefill = null) {
+    const options = M.currentPolicies(state).map(p =>
+      `<option value="${escape(M.policyKey(p))}"${prefill?.policyKey === M.policyKey(p) ? " selected" : ""}>${escape(p.title)}</option>`).join("");
+    const summary = prefill?.summary ? `<p class="hint">已依主管草稿預填：${escape(prefill.summary)}，員工送審前仍要校對。</p>` : "";
     open("建立規範修訂案","案件會交給員工整理和送審。",form("policy.fromQuestion",
-      `<label>修訂對象<select name="policy-key"><option value="">建立全新規範</option>${options}</select></label>`,"建立草稿",id));
+      `<label>修訂對象<select name="policy-key"><option value="">建立全新規範</option>${options}</select></label>${summary}` +
+      `<input type="hidden" name="prefill" value="${escape(JSON.stringify(prefill || {}))}">`,"建立草稿",id));
   }
   function backupForm() {
     const file = '<label>工作台備份<input name="backup" type="file" accept=".json,application/json" required></label>';

@@ -159,7 +159,15 @@ def unit_tests():
               bullet_res.get("reply") == bullet_reply and "3 點條列" in captured["prompt"]
               and "不可省略" in captured["prompt"])
         ai_service.complete = lambda prompt, limit=256: "1. 適用條件：颱風。\n2. 標準／額度：1.5 倍。"
-        check("條列少於三點會被退回", ai_service.generate_reply(limit_snapshot, limit_payload).get("reason") == "rewrite_failed")
+        check("條列少於三點會被退回", ai_service.generate_reply(limit_snapshot, limit_payload).get("reason") == "bad_format")
+        ai_service.complete = lambda prompt, limit=256: (_ for _ in ()).throw(AssertionError("有衝突時不該叫 AI"))
+        conflict_res = ai_service.generate_reply(limit_snapshot, {**limit_payload, "original": "最近規定改成2倍了所以如果在2倍以內是可以做實報實銷的"})
+        check("草稿寫 2 倍、條文寫 1.5 倍會回報衝突", conflict_res.get("reason") == "conflict"
+              and conflict_res.get("conflicts", [{}])[0].get("draft") == "2"
+              and conflict_res.get("conflicts", [{}])[0].get("source") == "1.5")
+        ai_service.complete = lambda prompt, limit=256: "國外航程 6 小時以下一律搭乘經濟艙，6 小時以上經總經理核准得改搭豪華經濟艙，必須先申請。"
+        added_res = ai_service.generate_reply(travel_snapshot, travel_payload)
+        check("草稿整理多加上限或限制詞會回報 added_rule", added_res.get("reason") == "added_rule" and added_res.get("detail") == "added_limit")
         ai_service.complete = lambda prompt, limit=256: (
             "会議で納期を確認しました。" if "natural Japanese" in prompt
             else "The meeting confirms the delivery date.")
