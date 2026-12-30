@@ -496,13 +496,13 @@ dialog::backdrop { background: #101e3b8a; backdrop-filter: blur(3px); }
 .form-stack { display: grid; gap: 14px; }
 .form-stack label, .form-label { display: grid; gap: 7px; font-size: .94rem; font-weight: 800; color: var(--ink); letter-spacing: .02em; }
 .form-stack label small { color: var(--muted); font-size: .84rem; font-weight: 400; line-height: 1.55; }
-.form-stack :is(input:not([type=checkbox]), textarea, select) {
+.form-stack :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
   width: 100%; min-width: 0; min-height: 46px; padding: 9px 12px;
   border: 1.5px solid #b9b2a0; border-radius: 9px; background: #fff; color: var(--ink);
   font-size: .95rem; letter-spacing: .02em;
   transition: border-color .2s ease, box-shadow .2s ease;
 }
-.form-stack :is(input:not([type=checkbox]), textarea, select):focus {
+.form-stack :is(input:not([type=checkbox]):not([type=radio]), textarea, select):focus {
   border-color: var(--primary); outline: 3px solid #b9dccf; outline-offset: 0;
 }
 .form-stack textarea { resize: vertical; line-height: 1.7; min-height: 100px; }
@@ -686,3 +686,9 @@ details[open] > summary { margin-bottom: 9px; }
 .ai-diff-body { white-space:pre-wrap; }
 .ai-diff del { background:#f7d9df; color:#9b2639; text-decoration:line-through; }
 .ai-diff ins { background:#dff0e8; color:var(--primary-ink); text-decoration:none; }
+
+/* 回覆性質 radio 不要被表單欄位樣式撐大 */
+.form-stack .reply-kind .check { display:flex; align-items:center; gap:9px; font-weight:700; }
+.form-stack .reply-kind .check input[type=radio] { width:18px; height:18px; min-height:0; padding:0; margin:0; flex:none; accent-color:var(--primary); }
+.cite-panel summary { padding:0 0 8px; font-weight:800; }
+.cite-panel .cite-picker { max-height:180px; }

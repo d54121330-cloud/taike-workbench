@@ -549,9 +549,6 @@
           <div class="dialog-actions">${button("套用到回答草稿","question-ai-apply",{id:q.id,kind:"primary-button"})}${button("捨棄","close-ai",{kind:"inline"})}</div>
         </div>
         <input type="hidden" name="draftSource" value="${escape(draft.reply ? "處理建議範本（待主管確認）" : "主管自行撰寫")}">
-        <div class="quote"><strong>處理建議｜${escape(insufficient ? "請交人事部查核" : draft.label)}</strong><p>${escape(insufficient ? "尚無足夠依據判定此個案，請交人事部（馬邦德）確認後由主管批審。" : draft.reason)}</p></div>
-        <div class="quote cite-panel"><strong>引用條文（可勾選要讓 AI 與員工看到的條文）</strong>
-          <div class="cite-picker">${citationRows || '<p class="empty">目前沒有可引用的生效條文。</p>'}</div></div>
         <div class="template-row"><span class="hint">常用回覆範本：</span>${templateRow}</div>
         ${area("reply","回答草稿",draft.reply || "",'required maxlength="8500" rows="6"')}
         <fieldset class="reply-kind"><legend>回覆性質</legend>
@@ -560,6 +557,9 @@
         </fieldset>
         <label>個案理由（選「個案核准」時必填）<textarea name="caseReason" maxlength="500" rows="2"></textarea></label>
         ${q.revisionKey ? `<p class="hint">已建立關聯修訂案 ${escape(q.revisionKey)}。</p>` : draft.proposal ? `<label class="check"><input type="checkbox" name="revision"><span>同時建立規範修訂草稿（新增「航程臨界值處理」）</span></label>` : ""}
+        <div class="quote"><strong>處理建議｜${escape(insufficient ? "請交人事部查核" : draft.label)}</strong><p>${escape(insufficient ? "尚無足夠依據判定此個案，請交人事部（馬邦德）確認後由主管批審。" : draft.reason)}</p></div>
+        <details class="quote cite-panel" open><summary>引用條文（已選 ${citedKeys.size} 條，可勾選要讓 AI 與員工看到的條文）</summary>
+          <div class="cite-picker">${citationRows || '<p class="empty">目前沒有可引用的生效條文。</p>'}</div></details>
       `;
       open(q.title,`審閱問答草稿 ・ ${q.id} ・提問人 ${M.people[q.author].name}`,form("question.confirm",body,"確認並發送",id));
       return;
