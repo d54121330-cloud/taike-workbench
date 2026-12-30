@@ -1,4 +1,4 @@
-(function () {
+﻿(function () {
   function reveal() { document.documentElement.style.visibility = ""; }
   if (location.protocol !== "file:") return;
   try {
@@ -47,7 +47,7 @@
 <body>
 <div class="card">
 <h1>台科電工作台</h1>
-<div class="ver">v1.1</div>
+<div class="ver">v1.2</div>
 <ol>
 <li>關閉這一頁，到資料夾雙擊「<b>啟動離線工作台.cmd</b>」。</li>
 <li>工作台會在背景啟動，不必保留黑色視窗。</li>
