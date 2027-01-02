@@ -546,7 +546,7 @@ def minutes_html(meeting, today=None, lang="zh", cache_dir=None):
     return f"""<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
 <title>{_esc(labels['title'])}－{_esc(data['title'])}</title><style>{CSS}
 table.info {{ margin: 4px 0 10px; }}
-table.info th {{ width: 22%; background: #f2f7f4; }}
+table.info th {{ width: 22%; background: #eef4f0; color: #16211c; }}
 ul.plain {{ margin: 4px 0 10px; padding-left: 22px; }}
 ul.plain li {{ margin: 4px 0; }}
 </style></head><body>
