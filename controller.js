@@ -619,7 +619,7 @@
     }
     else if (kind === "program-update") {
       busy = true;
-      showToast("正在從 GitHub 下載最新程式（約 14 MB）…");
+      showToast("正在從 GitHub 下載最新更新檔（約 4–5 MB）…");
       const before = lastStarted;
       try {
         const response = await fetch("/api/program/update",{method:"POST",headers:{"Content-Type":"application/json","X-Taike-Local":"update"},body:"{}"});

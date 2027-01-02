@@ -310,7 +310,7 @@
     return header + info("版本與本機 AI",table(["項目","目前狀況","操作"],versionRows,"")) +
       info("儲存位置",table(["項目","實際路徑","操作"],rows,"")) +
       info("版本歷史（最近 10 版・儲存前自動保留）",table(["版本","保存時間","操作"],historyRows,"目前還沒有舊版本可還原。")) +
-      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；「下載完整備份 ZIP」包含資料庫與錄音附件，換電腦還原請解壓回「本機資料」。匯出 JSON 只含文字資料、不含錄音檔。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。有新版時會下載約 14 MB 程式並自動重新啟動；測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立伺服器備份","storage-backup",{kind:"primary-button",icon:"down"})}<a class="button secondary" href="/api/storage/export" download>下載完整備份 ZIP</a>${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
+      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；「下載完整備份 ZIP」包含資料庫與錄音附件，換電腦還原請解壓回「本機資料」。匯出 JSON 只含文字資料、不含錄音檔。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。有新版時會下載更新檔（約 4–5 MB）並自動重新啟動，已是最新時不會跳提示；測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立伺服器備份","storage-backup",{kind:"primary-button",icon:"down"})}<a class="button secondary" href="/api/storage/export" download>下載完整備份 ZIP</a>${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
   }
   function render() {
     bars();
