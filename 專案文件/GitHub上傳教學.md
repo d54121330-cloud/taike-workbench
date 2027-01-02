@@ -2,7 +2,7 @@
 
 這份說明分成三部分：**上傳前準備**、**上傳步驟（用 GitHub Desktop）**、**找別人一起改**。
 
-> 2027-01-02 現況：專案在 <https://github.com/d54121330-cloud/taike-workbench>（Public，已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench-v1.3.zip` → 解壓 → 雙擊 `啟動離線工作台.cmd`（第一次會問要不要下載 AI 元件，Release `ai-v2` 有 `ai-text.zip`／`ai-speech.zip`）。要一起改的人：按 **Fork** → 修改 → **Contribute → Open pull request**。更新程式：系統設定 →「檢查並更新程式」或雙擊 `更新程式.cmd`（會下載 Release 的 `taike-update-v1.3.zip` 並驗 SHA256）。
+> 2027-01-04 現況：專案在 <https://github.com/d54121330-cloud/taike-workbench>（Public，已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench-v1.4.zip` → 解壓 → 雙擊 `啟動離線工作台.cmd`（第一次會問要不要下載 AI 元件，Release `ai-v2` 有 `ai-text.zip`／`ai-speech.zip`）。要一起改的人：按 **Fork** → 修改 → **Contribute → Open pull request**。更新程式：系統設定 →「檢查並更新程式」或雙擊 `更新程式.cmd`（會下載 Release 的 `taike-update-v1.4.zip` 並驗 SHA256）。
 
 ---
 

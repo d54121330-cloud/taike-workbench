@@ -8,7 +8,7 @@
     manager: { name: "主管", initials: "主", title: "主管", unit: "管理部" },
   };
   const meetingStatus = { draft:"待複查", languages:"待三語校對", review:"待最終確認", returned:"已退回", active:"執行中", closed:"已歸檔" };
-  const taskStatus = { planned:"待派工", open:"待處理", progress:"進行中（舊）", submitted:"待主管確認（舊）", done:"已完成" };
+  const taskStatus = { planned:"待派工", open:"待處理", progress:"進行中（舊）", submitted:"待主管確認", done:"已完成" };
   const policyStatus = { draft:"待校對", review:"待主管核准", returned:"已退回", approved:"已核准", retired:"已被取代" };
   const questionStatus = { review:"待主管確認", answered:"系統自動回覆", escalated:"待主管確認", replied:"已確認回覆" };
   const questionPending = question => ["review","escalated"].includes(question.status);

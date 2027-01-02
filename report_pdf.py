@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 PEOPLE = {"ma": ("馬邦德", "人事部員工"), "feng": ("鳳梨", "工程師"), "manager": ("主管", "主管")}
 MEETING_STATUS = {"draft": "待複查", "languages": "待三語校對", "review": "待最終確認",
                   "returned": "已退回", "active": "執行中", "closed": "已歸檔"}
-TASK_STATUS = {"planned": "待派工", "open": "待處理", "progress": "進行中", "submitted": "待主管確認", "done": "已完成"}
+TASK_STATUS = {"planned": "待派工", "open": "待處理", "progress": "進行中", "submitted": "待主管確認", "done": "已完成（主管已確認）"}
 
 
 def _esc(value):
@@ -70,6 +70,7 @@ tr { page-break-inside: avoid; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 10pt; font-weight: 700; white-space: nowrap; }
 .b-open { background: #fff0cc; color: #7a4a05; }
 .b-done { background: #dff2e6; color: #14532d; }
+.b-submitted { background: #e3eefb; color: #1d4f8a; }
 .b-late { background: #fde2e1; color: #8a1c1c; }
 .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0 4px; }
 .kpi { border: 1.5px solid #16211c; border-radius: 10px; padding: 8px 10px; background: #f7faf8; }
@@ -99,7 +100,7 @@ def _task_badge(task, today):
     late = status == "open" and task.get("due") and task["due"] < today
     if late:
         return '<span class="badge b-late">已逾期</span>'
-    cls = "b-done" if status == "done" else "b-open"
+    cls = "b-done" if status == "done" else "b-submitted" if status == "submitted" else "b-open"
     return f'<span class="badge {cls}">{_esc(TASK_STATUS.get(status, status or "—"))}</span>'
 
 
@@ -127,7 +128,8 @@ def employee_html(meeting, assignee, today):
 <ol>
 <li>打開「臺科電工作台」→ 左側「會議與待辦」。</li>
 <li>在「我的待辦」找到這筆待辦，按「查看」。</li>
-<li>填寫備註（選填），按「完成」即計入 KPI；全部待辦完成後會議會自動歸檔。</li>
+<li>填寫備註（選填），按「送出完成（待主管確認）」；主管確認完成後才計入 KPI。</li>
+<li>全部待辦由主管確認完成後，由主管按「歸檔會議」結案（只有主管可以歸檔）。</li>
 <li>期限或內容有疑問，請直接找主管確認。</li>
 </ol>
 <p class="foot">產生時間：{_now()} ・ 案件編號：{_esc(meeting.get("id"))} ・ 本通知由臺科電工作台產生，請勿回覆此信件。</p>

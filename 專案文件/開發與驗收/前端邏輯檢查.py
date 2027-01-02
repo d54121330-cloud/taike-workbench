@@ -62,12 +62,67 @@ SCRIPT = r"""
     catch (error) { blocked = /PDF/.test(error.message); }
     check("未產生通知 PDF 不可登記寄出", blocked);
   }
-  // 5. 通知未讀數：側邊欄與通知頁一致
+  // 5. 主管確認回覆通知提問人
   {
     const state = base();
     const pending = state.questions.find(q => q.id === "Q-015");
     const next = M.dispatch(state, "manager", "question.confirm", {id: pending.id, reply: "回覆", replyKind: "general", citations: []});
     check("主管確認回覆後會通知提問人", next.notices.some(n => n.to === "feng" && n.code === "Q-015"));
+  }
+  // 6. 員工送出完成只是待主管確認，不直接計入 KPI、也不自動歸檔
+  {
+    const state = base();
+    const next = M.dispatch(state, "ma", "task.complete", {id: "ACT-204", meeting: "M-2026Q4-03", note: "測試完成"});
+    const task = next.meetings.find(m => m.id === "M-2026Q4-03").tasks.find(t => t.id === "ACT-204");
+    const meeting = next.meetings.find(m => m.id === "M-2026Q4-03");
+    check("員工送出完成後狀態是待主管確認", task.status === "submitted");
+    check("送出完成不會自動歸檔", meeting.status === "active" && !meeting.archivedAt);
+    check("送出完成會通知主管", next.notices.some(n => n.to === "manager" && n.code === "ACT-204" && !n.read));
+  }
+  // 7. 主管退回待辦
+  {
+    const state = base();
+    const submitted = M.dispatch(state, "ma", "task.complete", {id: "ACT-204", meeting: "M-2026Q4-03"});
+    let needReason = false;
+    try { M.dispatch(submitted, "manager", "task.reject", {id: "ACT-204", meeting: "M-2026Q4-03"}); }
+    catch (error) { needReason = /原因/.test(error.message); }
+    const next = M.dispatch(submitted, "manager", "task.reject", {id: "ACT-204", meeting: "M-2026Q4-03", reason: "請補上數字"});
+    const task = next.meetings.find(m => m.id === "M-2026Q4-03").tasks.find(t => t.id === "ACT-204");
+    check("主管退回待辦要填原因並回到待處理", needReason && task.status === "open" && task.feedback === "請補上數字");
+  }
+  // 8. 主管確認完成才計入 KPI，但仍不自動歸檔
+  {
+    const state = base();
+    const submitted = M.dispatch(state, "ma", "task.complete", {id: "ACT-204", meeting: "M-2026Q4-03"});
+    const next = M.dispatch(submitted, "manager", "task.approve", {id: "ACT-204", meeting: "M-2026Q4-03"});
+    const meeting = next.meetings.find(m => m.id === "M-2026Q4-03");
+    const task = meeting.tasks.find(t => t.id === "ACT-204");
+    check("主管確認完成後才變成已完成", task.status === "done");
+    check("全部確認後仍等主管按歸檔", meeting.status === "active" && !meeting.archivedAt);
+  }
+  // 9. 只有主管可以歸檔會議
+  {
+    const state = base();
+    const submitted = M.dispatch(state, "ma", "task.complete", {id: "ACT-204", meeting: "M-2026Q4-03"});
+    const approved = M.dispatch(submitted, "manager", "task.approve", {id: "ACT-204", meeting: "M-2026Q4-03"});
+    let employeeBlocked = false;
+    try { M.dispatch(approved, "ma", "meeting.archive", {id: "M-2026Q4-03"}); }
+    catch (error) { employeeBlocked = true; }
+    let managerOk = false;
+    try {
+      const closed = M.dispatch(approved, "manager", "meeting.archive", {id: "M-2026Q4-03"});
+      const meeting = closed.meetings.find(m => m.id === "M-2026Q4-03");
+      managerOk = meeting.status === "closed" && Boolean(meeting.archivedAt);
+    } catch (error) { managerOk = false; }
+    check("只有主管可以歸檔會議", employeeBlocked && managerOk);
+  }
+  // 10. 未全部確認完成時主管不能歸檔
+  {
+    const state = base();
+    let blocked = false;
+    try { M.dispatch(state, "manager", "meeting.archive", {id: "M-2026Q4-03"}); }
+    catch (error) { blocked = /確認/.test(error.message); }
+    check("待辦未全部確認不能歸檔", blocked);
   }
   return results;
 }

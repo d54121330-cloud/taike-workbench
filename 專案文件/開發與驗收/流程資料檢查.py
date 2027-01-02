@@ -79,8 +79,8 @@ def main():
         for m in meetings if m["status"] == "languages"))
     check("非待派工待辦都有期限", all(
         t.get("due") for m in meetings for t in m.get("tasks", []) if t["status"] != "planned"))
-    check("待辦狀態只有待派工／待處理／已完成", all(
-        t["status"] in ("planned", "open", "done") for m in meetings for t in m.get("tasks", [])))
+    check("待辦狀態只有待派工／待處理／待主管確認／已完成", all(
+        t["status"] in ("planned", "open", "submitted", "done") for m in meetings for t in m.get("tasks", [])))
     check("已完成待辦都有備註或處理紀錄", all(
         (t.get("note") or t.get("response") or t.get("history")) for m in meetings for t in m.get("tasks", []) if t["status"] == "done"))
     check("執行中會議至少有一筆逾期待辦可示範催辦", any(

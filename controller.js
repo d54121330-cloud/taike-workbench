@@ -193,7 +193,7 @@
     }
   }
   const prefixes = { "meeting.save":"已儲存會議草稿。","meeting.check":"原稿已複查，可編輯三語版本。","meeting.languages":"已儲存三語版本。","meeting.submit":"已送主管最終確認。","meeting.approve":"會議已核准，待辦已派工。",
-    "meeting.return":"已退回員工。","meeting.sent":"已登記寄出通知。","task.complete":"已完成，計入 KPI。",
+    "meeting.return":"已退回員工。","meeting.archive":"會議已歸檔。","meeting.sent":"已登記寄出通知。","task.complete":"已送出完成，等待主管確認。","task.approve":"已確認完成，計入 KPI。","task.reject":"已退回待辦，通知執行者修改。",
     "policy.save":"已儲存規範草稿。","policy.submit":"已送主管核准。","policy.approve":"已核准規範版本。","policy.return":"已退回員工。","policy.revise":"已建立下一版本草稿。",
     "question.ask":"已收到問題。","question.reply":"已回覆員工。","question.confirm":"已回覆員工。","policy.fromQuestion":"已建立修訂草稿，交給員工。" };
   const readRows = (target, selector, names) => Array.from(target.querySelectorAll(selector), row =>
@@ -784,6 +784,24 @@
         if (modal.open) modal.close();
         openMeeting(meeting);
       } catch (error) { showToast(error.message); }
+      finally { busy = false; }
+    }
+    else if (kind === "task-approve") {
+      if (role !== "manager") return V.showToast("僅主管可確認完成。");
+      busy = true;
+      try {
+        await apply("task.approve",{id,meeting},"已確認完成，計入 KPI。");
+        if (modal.open) modal.close();
+        openMeeting(meeting);
+      } catch (error) { showToast(error.message); }
+      finally { busy = false; }
+    }
+    else if (kind === "meeting-archive") {
+      if (role !== "manager") return V.showToast("僅主管可歸檔會議。");
+      if (!window.confirm("確定要歸檔這場會議嗎？歸檔後就移到歸檔區。")) return;
+      busy = true;
+      try { await apply("meeting.archive",{id},"會議已歸檔。"); }
+      catch (error) { showToast(error.message); }
       finally { busy = false; }
     }
     else if (kind === "meeting-pdf") {

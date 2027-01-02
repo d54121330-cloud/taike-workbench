@@ -5,7 +5,7 @@
     // 連接埠預設與 taike_config.py 的 PORT 一致；啟動器會在 8768～8777 找空閒埠。
     var PORTS = [];
     for (var p = 8768; p <= 8777; p++) PORTS.push(p);
-    var VERSION = "v1.3";
+    var VERSION = "v1.4";
     var currentPort = PORTS[0];
     document.documentElement.style.visibility = "hidden";
     var redirected = false;

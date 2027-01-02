@@ -9,7 +9,7 @@
 
   };
   const meetingStatus = { draft:"待複查", languages:"待三語校對", review:"待最終確認", returned:"已退回", active:"執行中", closed:"已歸檔" };
-  const taskStatus = { planned:"待派工", open:"待處理", progress:"進行中（舊）", submitted:"待主管確認（舊）", done:"已完成" };
+  const taskStatus = { planned:"待派工", open:"待處理", progress:"進行中（舊）", submitted:"待主管確認", done:"已完成" };
   const policyStatus = { draft:"待校對", review:"待主管核准", returned:"已退回", approved:"已核准", retired:"已被取代" };
   const questionStatus = { review:"待主管確認", answered:"系統自動回覆", escalated:"待主管判斷", replied:"已確認回覆" };
   const questionPending = question => ["review","escalated"].includes(question.status);
@@ -82,11 +82,6 @@
       if (meeting.status === "review" && !hasTranslations(meeting)) meeting.status = "languages";
       for (const task of meeting.tasks ?? []) {
         if (task.status === "progress") task.status = "open";
-        else if (task.status === "submitted") task.status = "done";
-      }
-      if (meeting.status === "active" && (!meeting.tasks?.length || meeting.tasks.every(task => task.status === "done"))) {
-        meeting.status = "closed";
-        meeting.archivedAt ??= new Date().toISOString();
       }
     }
     for (const policy of state.policies) {
@@ -436,8 +431,8 @@
         append(meeting, `已寄出通知 PDF 至 ${to}。`);
       } else {
         permit("manager");
-        ensure(meeting.status === "review", "案件尚未送審或已有審核結果。");
         if (action === "meeting.approve") {
+          ensure(meeting.status === "review", "案件尚未送審或已有審核結果。");
           meeting.tasks = validateAssignments(meeting.tasks, true).map(task => ({...task, status:"open"}));
           ensure(hasTranslations(meeting), "尚未完成三語定稿。");
           if (meeting.tasks.length) meeting.status = "active";
@@ -450,12 +445,23 @@
             notify(to,`${meeting.title} 已核准，請查看指派待辦`,"meetings",meeting.id);
           }
         } else if (action === "meeting.return") {
+          ensure(meeting.status === "review", "案件尚未送審或已有審核結果。");
           const reason = clean(data.reason);
           ensure(reason, "請填寫退回原因。");
           meeting.issue = reason.slice(0, 800);
           meeting.status = "returned";
           append(meeting, `退回員工。${meeting.issue}`);
           notify(meeting.owner,`${meeting.title} 已退回`,"meetings",meeting.id);
+        } else if (action === "meeting.archive") {
+          permit("manager");
+          ensure(meeting.status === "active", "只有執行中的會議可以由主管歸檔。");
+          ensure(meeting.tasks?.length && meeting.tasks.every(task => task.status === "done"),
+            "請先確認所有待辦都已完成，才能歸檔。");
+          archive(meeting);
+          append(meeting, "主管確認歸檔會議。");
+          for (const to of new Set([meeting.owner, ...meeting.tasks.map(item => item.assignee)])) {
+            notify(to, `${meeting.title} 已歸檔`, "meetings", meeting.id, true);
+          }
         } else ensure(false, "無法辨識會議操作。");
       }
     } else if (action.startsWith("task.")) {
@@ -464,19 +470,33 @@
       ensure(task && meeting.status === "active", "這筆待辦尚未派工或已結案。");
       if (action === "task.complete") {
         ensure(role === task.assignee && isEmployee(role), "只能完成指派給自己的待辦。");
-        ensure(task.status === "open", "這筆待辦目前無法完成。");
+        ensure(task.status === "open", "這筆待辦目前無法送出完成。");
         const note = clean(data.note);
         task.note = note.slice(0, 1200);
+        task.status = "submitted";
+        task.submittedAt = new Date().toISOString();
+        task.feedback = "";
+        append(task, note ? "已送出完成，等待主管確認（備註已填寫）。" : "已送出完成，等待主管確認。");
+        notify("manager", `${task.title}：待主管確認完成`, "meetings", task.id);
+      } else if (action === "task.approve") {
+        permit("manager");
+        ensure(task.status === "submitted", "這筆待辦不是待主管確認的狀態。");
         task.status = "done";
-        append(task, note ? "已完成，並填寫備註。" : "已完成。");
-        notify("manager", `${task.title}：已完成`, "meetings", task.id, true);
+        task.approvedAt = new Date().toISOString();
+        append(task, "主管已確認完成，計入 KPI。");
+        notify(task.assignee, `${task.title}：主管已確認完成`, "meetings", task.id);
         if (meeting.tasks.every(item => item.status === "done")) {
-          archive(meeting);
-          meeting.history.push(history("系統", "全部待辦已完成，會議結案。"));
-          for (const to of new Set([meeting.owner, ...meeting.tasks.map(item => item.assignee)])) {
-            notify(to, `${meeting.title} 已歸檔`, "meetings", meeting.id, true);
-          }
+          meeting.history.push(history("manager", "全部待辦已由主管確認完成，待主管歸檔。"));
         }
+      } else if (action === "task.reject") {
+        permit("manager");
+        ensure(task.status === "submitted", "這筆待辦不是待主管確認的狀態。");
+        const reason = clean(data.reason);
+        ensure(reason, "請填寫退回原因。");
+        task.status = "open";
+        task.feedback = reason.slice(0, 500);
+        append(task, `主管退回待辦：${task.feedback}`);
+        notify(task.assignee, `${task.title}：主管退回待辦，請修正後重新送出`, "meetings", task.id);
       } else if (action === "task.remind") {
         permit("manager");
         ensure(task.status === "open", "這筆待辦目前不需要催辦。");

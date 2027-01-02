@@ -10,26 +10,26 @@ pre { background:#10201c; color:#e8f2ec; padding:10px 12px; border-radius:8px; f
 .box { border:1px solid #b8d8cc; background:#eef8f3; border-radius:8px; padding:10px 13px; margin:8px 0; }
 ul, ol { margin:5px 0; padding-left:20px; } li { margin:3px 0; }
 </style></head><body>
-<h1>臺科電工作台｜GitHub 與 AI 交接手冊（v1.3）</h1>
-<div class="meta">2027-01-02 更新｜儲存庫：<code>https://github.com/d54121330-cloud/taike-workbench</code>（Public）｜現行版本 v1.3</div>
-<div class="box"><strong>現況</strong>：程式與模擬資料在 GitHub；本機 AI 與可攜版 Python 不進 Git。Release <code>ai-v2</code> 有 <code>ai-text.zip</code>（約 1.05 GB）與 <code>ai-speech.zip</code>（約 0.5 GB）；Release <code>v1.3</code> 有 <code>taike-workbench-v1.3.zip</code>（含可攜版 Python）與 <code>taike-update-v1.3.zip</code>（程式更新用）。</div>
+<h1>臺科電工作台｜GitHub 與 AI 交接手冊（v1.4）</h1>
+<div class="meta">2027-01-04 更新｜儲存庫：<code>https://github.com/d54121330-cloud/taike-workbench</code>（Public）｜現行版本 v1.4</div>
+<div class="box"><strong>現況</strong>：程式與模擬資料在 GitHub；本機 AI 與可攜版 Python 不進 Git。Release <code>ai-v2</code> 有 <code>ai-text.zip</code>（約 1.05 GB）與 <code>ai-speech.zip</code>（約 0.5 GB）；Release <code>v1.4</code> 有 <code>taike-workbench-v1.4.zip</code>（含可攜版 Python）與 <code>taike-update-v1.4.zip</code>（程式更新用）。</div>
 <h2>1. 開發與檢查（在專案根目錄）</h2>
 <pre>python -B "專案文件\開發與驗收\流程資料檢查.py"    # 31 項種子流程檢查（需 Edge）
-python -B "專案文件\開發與驗收\前端邏輯檢查.py"    # 6 項 model.js 規則檢查（需 Edge）
+python -B "專案文件\開發與驗收\前端邏輯檢查.py"    # 14 項 model.js 規則檢查（需 Edge）
 python -B "專案文件\開發與驗收\自我測試.py"        # 後端 AI/PDF/下載/HTTP 62 項（需本機 AI 時更完整）
 python -B "專案文件\工具\上傳前檢查.py"            # git 追蹤檔案、金鑰、PDF 個資
 python -B "專案文件\工具\發佈前檢查.py"            # 版本字串、git 乾淨與 tag、交付檔 SHA256、上傳檢查
 </pre>
 <p>CI：<code>.github/workflows/checks.yml</code> 在 GitHub Windows runner 自動跑語法、流程資料、前端邏輯與上傳前檢查；自我測試只有 repo 內有 AI 模型時才跑。</p>
-<h2>2. 發佈新版本的順序</h2>
+<h2>2. 發佈新版本的順序</h2><p>流程一（v1.4）：員工按「送出完成（待主管確認）」→ 主管逐筆「確認完成（計入 KPI）」或「退回重做」→ 全部確認後由主管按「歸檔會議」；員工沒有歸檔權限。</p>
 <ol>
 <li>更新 <code>taike_config.py VERSION</code>、<code>index.html</code>、<code>guard.js</code>、README、先看我、使用說明等版本字串與截圖。</li>
-<li>commit 後建立 tag：<code>git tag v1.3</code>。</li>
-<li>打包：<code>python -B "專案文件\工具\打包完整版.py"</code>（要求 git 乾淨且 HEAD 是 tag，會產生 <code>交付\taike-workbench-v1.3.zip</code>、<code>.sha256</code> 與 <code>taike-update-v1.3.zip</code>、<code>.sha256</code>）。</li>
+<li>commit 後建立 tag：<code>git tag v1.4</code>。</li>
+<li>打包：<code>python -B "專案文件\工具\打包完整版.py"</code>（要求 git 乾淨且 HEAD 是 tag，會產生 <code>交付\taike-workbench-v1.4.zip</code>、<code>.sha256</code> 與 <code>taike-update-v1.4.zip</code>、<code>.sha256</code>）。</li>
 <li>執行 <code>python -B "專案文件\工具\發佈前檢查.py"</code>，全部通過才上傳。</li>
-<li>Release 附件順序：<code>ai-v2</code>（若尚未存在）→ <code>v1.3</code> 上傳 zip、zip.sha256、update zip、update zip.sha256。先建 Release 後上傳附件，確認 Latest 指向 v1.3。</li>
+<li>Release 附件順序：<code>ai-v2</code>（若尚未存在）→ <code>v1.4</code> 上傳 zip、zip.sha256、update zip、update zip.sha256。先建 Release 後上傳附件，確認 Latest 指向 v1.4。</li>
 </ol>
-<h2>3. 自動更新流程（v1.3 起）</h2>
+<h2>3. 自動更新流程（v1.4 起）</h2>
 <ul>
 <li><code>program_updater.update_program()</code> 只讀 GitHub Releases（版本號需大於目前版本），下載 <code>taike-update-v&lt;版本&gt;.zip</code> 與 <code>.sha256</code>，比對 SHA256 後才套用。</li>
 <li>更新前把舊程式備份到 <code>本機資料\程式備份\更新前-v舊版-時間\</code>，資料庫備份到 <code>本機資料\備份\更新前-時間.sqlite3</code>；套用中任何錯誤（含 Python 語法檢查）會自動還原。</li>
@@ -52,5 +52,5 @@ python -B "專案文件\工具\發佈前檢查.py"            # 版本字串、g
 <li><code>專案文件\開發與驗收\</code>：三支檢查腳本；<code>專案文件\工具\</code>：打包、發佈前檢查、AI 元件打包。</li>
 <li><code>專案文件\GitHub上傳教學.md</code>：Fork／PR 流程與注意事項。</li>
 </ul>
-<p style="margin-top:14px;color:#5d6a64;font-size:9pt">本手冊由 2026-12-25 v1 與 2026-12-28 v3 更新為 2027-01-02 v1.3 版；舊指令（ai-v1／ai.zip、Private 儲存庫）已不適用。</p>
+<p style="margin-top:14px;color:#5d6a64;font-size:9pt">本手冊由 2026-12-25 v1 與 2026-12-28 v3 更新為 2027-01-04 v1.4 版；舊指令（ai-v1／ai.zip、Private 儲存庫）已不適用。</p>
 </body></html>

@@ -242,7 +242,7 @@ def unit_tests():
 
     check("版本號比較：v1.2 比 v1.1 新", http_handler._version_tuple("v1.2") > http_handler._version_tuple("v1.1"))
     check("版本號比較：v1.10 比 v1.2 新", http_handler._version_tuple("v1.10") > http_handler._version_tuple("v1.2"))
-    check("taike_config 有版本與儲存庫", taike_config.VERSION == "1.3" and taike_config.REPO == "d54121330-cloud/taike-workbench")
+    check("taike_config 有版本與儲存庫", taike_config.VERSION == "1.4" and taike_config.REPO == "d54121330-cloud/taike-workbench")
     check("更新程式可讀到版本號", program_updater._read_version(ROOT) == taike_config.VERSION)
     check("啟動器會依序試 10 個埠", len(start_workbench.candidate_ports()) == 10
           and start_workbench.candidate_ports()[0] == taike_config.PORT

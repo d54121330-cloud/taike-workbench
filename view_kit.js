@@ -38,7 +38,7 @@
   const heroView = ({ title, copy = "", actions = "" }) => `<header class="hero"><div class="hero-copy"><h1>${escape(title)}</h1>${copy ? `<p>${escape(copy)}</p>` : ""}</div>${actions ? `<div class="hero-actions">${actions}</div>` : ""}</header>`;
   const table = (headers, body, empty) => body.length ? `<div class="table-wrap"><table><thead><tr>${headers.map(item => Array.isArray(item) ? `<th class="compact-hide" scope="col">${escape(item[0])}</th>` : `<th scope="col">${escape(item)}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table></div>` : `<p class="empty">${escape(empty)}</p>`;
   const toneMeeting = (status) => ({draft:"amber",languages:"amber",review:"blue",returned:"red",active:"blue",closed:"green"})[status];
-  const toneTask = (status) => ({planned:"gray",open:"amber",done:"green"})[status];
+  const toneTask = (status) => ({planned:"gray",open:"amber",submitted:"blue",done:"green"})[status];
   const toneQuestion = (status) => M.questionPending({status}) ? "amber" : "green";
   const overdue = (task) => task.status === "open" && Boolean(task.due) && task.due < M.date;
   const stamp = (iso) => new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(iso));
@@ -61,7 +61,7 @@ const safeStamp = (iso) => iso ? stamp(iso) : "—";
     if (m.status === "review") return { index: 3, states: statesFor(3, count), complete: false, returned: false };
     if (m.status === "active") {
       const tasks = m.tasks || [];
-      if (tasks.length && tasks.every(t => t.status === "done")) return { index: 5, states: Array(count).fill("done"), complete: true, returned: false };
+      if (tasks.length && tasks.every(t => t.status === "done")) return { index: 5, states: statesFor(5, count), complete: false, returned: false };
       return { index: 4, states: statesFor(4, count), complete: false, returned: false };
     }
     return { index: 1, states: statesFor(1, count), complete: false, returned: false };

@@ -121,12 +121,13 @@
     const workingMeetings = activeMeetings.filter(m => m.status !== "review");
     const waitingMeetings = activeMeetings.filter(m => m.status === "review");
     const doneTasksAll = tasks.filter(t => t.status === "done");
+    const submittedTasksAll = tasks.filter(t => t.status === "submitted");
     const metrics = employee
       ? [["現在在處理", workingMeetings.length, "warn"],
          ["等待主管確認", waitingMeetings.length, ""],
-         ["已確認完成", archivedMeetings.length, "good"]]
+         ["已歸檔會議", archivedMeetings.length, "good"]]
       : [["待我核准會議", state.meetings.filter(m => m.status === "review").length, "warn"],
-         ["執行中會議", state.meetings.filter(m => m.status === "active").length, ""],
+         ["待確認待辦", submittedTasksAll.length, "warn"],
          ["已歸檔會議", archivedMeetings.length, "good"]];
     const ownedRows = employee ? activeMeetings.map(item => {
       const next = ["draft","returned"].includes(item.status) ? "完成複查" : item.status === "languages" ? "填三語版本" : "查看進度";
@@ -134,31 +135,36 @@
     }) : [];
     const ownedList = employee ? `<section class="panel"><div class="panel-header"><h2>我的會議（${activeMeetings.length} 場）</h2></div>${table(["會議","狀態","操作"],ownedRows,"目前沒有需要我處理的會議。")}</section>` : "";
     const hasLateTask = (item) => (item.tasks || []).some(task => overdue(task));
-    const managerActionable = activeMeetings.filter(item => item.status === "review" || (item.status === "active" && hasLateTask(item)));
+    const hasSubmittedTask = (item) => (item.tasks || []).some(task => task.status === "submitted");
+    const readyToArchive = (item) => item.status === "active" && item.tasks?.length && item.tasks.every(task => task.status === "done");
+    const managerActionable = activeMeetings.filter(item => item.status === "review" || (item.status === "active" && (hasLateTask(item) || hasSubmittedTask(item) || readyToArchive(item))));
     const managerOthers = activeMeetings.filter(item => !managerActionable.includes(item));
     const managerRows = employee ? [] : managerActionable.map(item => {
       const list = item.tasks || [];
       const done = list.filter(t => t.status === "done").length;
+      const submitted = list.filter(t => t.status === "submitted").length;
       const late = list.filter(t => t.status === "open" && t.due && t.due < M.date).length;
-      const progress = item.status === "active" ? `${done} / ${list.length} 完成${late ? `・${late} 筆逾期` : ""}` : "—";
-      const action = item.status === "review" ? "審核" : "查看進度";
+      const progress = item.status === "active" ? `${done} / ${list.length} 已確認${submitted ? `・${submitted} 筆待確認` : ""}${late ? `・${late} 筆逾期` : ""}${readyToArchive(item) ? "・可歸檔" : ""}` : "—";
+      const action = item.status === "review" ? "審核" : readyToArchive(item) ? "歸檔" : "查看進度";
       return `<tr><td class="row-title">${escape(item.title)}</td><td>${marker(M.meetingStatus[item.status],toneMeeting(item.status))}</td><td class="compact-hide nowrap">${escape(progress)}</td><td>${linkButton(action,"open-meeting",item.id)}</td></tr>`;
     });
+    const managerSubmittedPanel = employee ? "" : info("待我確認的待辦", table(["待辦","執行者",["期限"],"狀態","操作"], submittedTasksAll.map(t =>
+      `<tr><td class="row-title">${escape(t.title)}</td><td class="compact-hide">${escape(M.people[t.assignee].name)}</td><td class="nowrap compact-hide">${escape(t.due)}</td><td>${marker(M.taskStatus[t.status],toneTask(t.status))}</td><td>${linkButton("確認","open-task",t.id,t.meetingId)}</td></tr>`), "目前沒有待確認的待辦。"));
     const managerList = employee ? "" : `<section class="panel"><div class="panel-header"><h2>需要我處理的會議（${managerActionable.length} 場）</h2></div>${table(["會議","狀態",["待辦進度"],"操作"],managerRows,"目前沒有需要你處理的會議。")}</section>`;
     const otherRows = employee ? [] : managerOthers.map(item => `<tr><td class="row-title">${escape(item.title)}</td><td>${marker(M.meetingStatus[item.status],toneMeeting(item.status))}</td><td>${linkButton("查看","open-meeting",item.id)}</td></tr>`);
     const managerOthersPanel = employee ? "" : `<details class="archive-panel"><summary>其他流程中會議（不需你處理・${managerOthers.length} 場）</summary>${table(["會議","狀態","操作"],otherRows,"目前沒有其他流程中的會議。")}</details>`;
     const archiveRows = archivedMeetings.map(item => `<tr><td class="row-title">${escape(item.title)}</td><td class="compact-hide nowrap">${escape(safeStamp(item.archivedAt))}</td><td>${marker("已歸檔","green")}</td><td>${linkButton("查看","open-meeting",item.id)}</td></tr>`);
     const meetingArchive = `<details class="archive-panel"><summary>歸檔會議（${archivedMeetings.length} 筆已結案）</summary>${searchRow("搜尋歸檔會議…")}${table(["會議",["歸檔時間"],"狀態","操作"],archiveRows,"目前沒有歸檔的會議。")}</details>`;
     const closedMeetingIds = new Set(state.meetings.filter(m => m.status === "closed").map(m => m.id));
-    const myOpenTasks = employee ? tasks.filter(t => t.assignee === role && t.status === "open" && !closedMeetingIds.has(t.meetingId)) : [];
+    const myOpenTasks = employee ? tasks.filter(t => t.assignee === role && ["open","submitted"].includes(t.status) && !closedMeetingIds.has(t.meetingId)) : [];
     const myDoneTasks = employee ? tasks.filter(t => t.assignee === role && t.status === "done") : [];
-    const openPanel = employee ? `<section class="panel"><div class="panel-header"><h2>我的待辦（${myOpenTasks.length} 筆未完成・${myDoneTasks.length} 筆已完成）</h2></div>${table(["待辦",["期限"],"狀態","操作"],myOpenTasks.map(t => taskRow(t, false)),"目前沒有未完成的待辦。")}</section>` : "";
+    const openPanel = employee ? `<section class="panel"><div class="panel-header"><h2>我的待辦（${myOpenTasks.length} 筆待處理／待確認・${myDoneTasks.length} 筆已完成）</h2></div>${table(["待辦",["期限"],"狀態","操作"],myOpenTasks.map(t => taskRow(t, false)),"目前沒有待處理的待辦。")}</section>` : "";
     const doneArchive = employee ? `<details class="archive-panel"><summary>已完成待辦（${myDoneTasks.length} 筆）</summary>${table(["待辦",["期限"],"狀態","操作"],myDoneTasks.map(t => taskRow(t, false)),"目前沒有已完成的待辦。")}</details>` : "";
     const managerDone = employee ? "" : `<details class="archive-panel"><summary>已完成待辦（${doneTasksAll.length} 筆・僅查看）</summary>${table(["待辦",["執行者"],["期限"],"狀態","操作"],doneTasksAll.map(t => taskRow(t, true)),"目前沒有已完成的待辦。")}</details>`;
     const flowDetails = `<details class="flow-details"><summary>查看流程（會議與待辦 6 站）</summary>${meetingFlowLane({single:true})}</details>`;
     return heroView({ title: employee ? "會議與待辦" : "會議與待辦（主管）", actions:buttons }) +
       metricCards(metrics, "會議") + flowDetails +
-      `<div class="stack">${employee ? ownedList + openPanel + doneArchive : managerList + managerOthersPanel + managerDone}${meetingArchive}</div>`;
+      `<div class="stack">${employee ? ownedList + openPanel + doneArchive : managerSubmittedPanel + managerList + managerOthersPanel + managerDone}${meetingArchive}</div>`;
   }
   function policyTable(title, policies, empty, { showStage = true } = {}) {
     const rows = policies.map(p => {
@@ -398,12 +404,16 @@
     const list = visibleMeetingTasks.length ? `<ul class="detail-list">${visibleMeetingTasks.map(task => {
       const late = task.status === "open" && task.due && task.due < M.date;
       const remind = role === "manager" && late && (!task.remindedAt || M.localDate(task.remindedAt) !== M.date) ? " " + button("催辦","task-remind",{id:task.id,meeting:meeting.id,kind:"inline"}) : "";
-      const viewBtn = task.status !== "planned" && (role === "manager" || task.assignee === role) ? linkButton("查看","open-task",task.id,meeting.id) : "";
+      const viewBtn = task.status !== "planned" && (role === "manager" || task.assignee === role)
+        ? linkButton(task.status === "submitted" && role === "manager" ? "確認" : "查看","open-task",task.id,meeting.id) : "";
       return `<li><div><strong>${escape(task.title)}</strong><span>${escape(M.people[task.assignee].name)} ・${escape(task.due || "待確認期限")}${late ? " ・已逾期" : ""}</span></div>${marker(M.taskStatus[task.status],toneTask(task.status))}${viewBtn}${remind}</li>`;
     }).join("")}</ul>` : "<p class='hint'>這次會議沒有待辦。</p>";
     let actions = canEdit ? button("編輯紀要與待辦","meeting-edit",{id}) + button("完成原稿複查","meeting-check",{id,kind:"primary-button"})
       : canLanguages ? button("編輯三語版本","meeting-edit-languages",{id,kind:"primary-button"}) + (M.hasTranslations(meeting) ? button("送主管最終確認","meeting-submit",{id}) : "")
       : canApprove ? button("退回員工","meeting-return",{id,kind:"danger"}) + button("核准並派工","meeting-approve",{id,kind:"primary-button"}) : "";
+    if (role === "manager" && meeting.status === "active" && meeting.tasks?.length && meeting.tasks.every(task => task.status === "done")) {
+      actions += button("歸檔會議","meeting-archive",{id,kind:"primary-button"});
+    }
     if (meeting.status === "closed" && role === "manager") actions += button("匯出歸檔資料","archive-download",{id,icon:"down"});
     if (role === "manager" && localServer && ["active","closed"].includes(meeting.status)) {
       actions += button("產生通知 PDF","meeting-pdf",{id,icon:"down"});
@@ -473,9 +483,15 @@
     if (!task) return;
     const parent = M.find(state.meetings, meetingId);
     const canComplete = role === task.assignee && task.status === "open";
+    const canApprove = role === "manager" && task.status === "submitted";
     const canRemind = role === "manager" && task.status === "open" && task.due && task.due < M.date && (!task.remindedAt || M.localDate(task.remindedAt) !== M.date);
-    const completeForm = canComplete ? form("task.complete", area("note","備註（選填，給主管參考）","",'maxlength="1200" rows="3"'), "完成", id, meetingId) : "";
+    const completeForm = canComplete ? form("task.complete", area("note","備註（選填，給主管參考）","",'maxlength="1200" rows="3"'), "送出完成（待主管確認）", id, meetingId) : "";
     const actions = canRemind ? `<div class="dialog-actions">${button("催辦逾期","task-remind",{id,meeting:meetingId,kind:"primary-button"})}</div>` : "";
+    const review = canApprove
+      ? `<div class="notice">員工已送出完成，請主管確認；確認後才計入 KPI。</div>` +
+        `<div class="dialog-actions">${button("確認完成（計入 KPI）","task-approve",{id,meeting:meetingId,kind:"primary-button"})}</div>` +
+        form("task.reject", area("reason","退回原因（必填，會通知執行者）","",'required maxlength="500" rows="2"'), "退回重做", id, meetingId)
+      : "";
     const note = task.note || task.response || "";
     const meta = `<div class="task-meta-simple"><span class="badge ${toneTask(task.status)}">${escape(M.taskStatus[task.status] || task.status)}</span><span>所屬會議：${escape(task.meetingTitle)}</span><span>執行者：${escape(M.people[task.assignee].name)}</span>${task.due ? `<span>期限：${escape(task.due)}${overdue(task) ? "（已逾期）" : ""}</span>` : ""}</div>`;
     open(task.title, connection(task.meetingTitle, task.id),
@@ -484,7 +500,7 @@
       (task.feedback ? notice(task.feedback) : "") +
       timeline(task.history) +
       (parent ? `<p class="task-link">${linkButton("查看所屬會議","open-meeting",meetingId)}</p>` : "") +
-      (completeForm || actions));
+      (completeForm || actions || review));
   }
   const getPolicy = (key) => state.policies.find(item => M.policyKey(item) === key);
   function openPolicy(key) {
