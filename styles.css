@@ -355,14 +355,14 @@ select {
   min-height: 40px; padding: 8px 32px 8px 12px; border: 1px solid #c6bfad;
   border-radius: 8px; background-color: #fff; color: var(--ink); font-size: .9rem;
 }
-.table-wrap { overflow: auto; }
+.table-wrap { overflow: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 table {
   width: 100%; border-collapse: collapse; text-align: left;
   font-size: .94rem; line-height: 1.55;
 }
 thead { background: #14211e; color: #e8f0e8; }
-th, td { padding: 13px 18px; border-bottom: 1px solid #ece6d8; vertical-align: middle; }
-th { font-size: .78rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #cfe0d7; white-space: nowrap; border-bottom: 0; }
+th, td { padding: 11px 17px; border-bottom: 1px solid #ece6d8; vertical-align: middle; }
+th { font-size: .86rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #dbe9e1; white-space: nowrap; border-bottom: 0; }
 @media (min-width: 631px) { td.row-title { min-width: 170px; } }
 tbody tr:hover { background: #f5f3e6; }
 tr:last-child td { border-bottom: 0; }
@@ -446,6 +446,7 @@ dialog::backdrop { background: #101e3b8a; backdrop-filter: blur(3px); }
 .dialog-body h3 { margin: 20px 0 10px; font-size: 1.06rem; font-weight: 900; letter-spacing: .03em; color: var(--ink); }
 .dialog-body .badge { margin-bottom: 7px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+#modal .dialog-actions { position: sticky; bottom: 0; z-index: 2; background: #fffdf7; padding-bottom: 4px; }
 .notice { margin: 11px 0; padding: 12px 15px; border: 1px solid #e9c893; border-radius: 10px; background: #fbf0d2; color: #6b4408; line-height: 1.7; }
 .source-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 11px 0; color: #40576a; font-size: .9rem; overflow-wrap: anywhere; }
 .detail-list { list-style: none; margin: 9px 0; padding: 0; border: 1px solid var(--line); border-radius: 11px; }
@@ -454,9 +455,11 @@ dialog::backdrop { background: #101e3b8a; backdrop-filter: blur(3px); }
 .timeline { list-style: none; margin: 7px 0 14px; padding: 0; font-size: .9rem; line-height: 1.6; }
 .timeline li { padding: 3px 0 11px 14px; border-left: 2px solid #cfd9cf; }
 .timeline small { display: block; margin-top: 3px; color: var(--muted); font-size: .82rem; }
-.quote { margin: 11px 0; padding: 12px 16px; border-left: 3px solid #148479; border-radius: 0 10px 10px 0; background: #eaf4ed; }
+.quote { margin: 11px 0; padding: 12px 16px; border-left: 3px solid #148479; border-radius: 0 10px 10px 0; background: #eaf4ed; overflow-wrap: anywhere; }
 .quote strong { display: block; font-size: .98rem; color: var(--ink); }
-.quote p { margin: 5px 0 0; }
+.quote p { margin: 5px 0 0; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.preserve-lines, .detail-list li strong, .minutes-list li, .timeline li, .review-copy { overflow-wrap: anywhere; }
 .quote small { display: block; margin-top: 5px; color: var(--muted); font-size: .84rem; }
 
 /* ── 案件流程進度列 ── */
@@ -576,7 +579,7 @@ summary { padding: 11px 0; color: var(--primary); font-weight: 700; cursor: poin
   .brand strong { font-size: 1rem; }
   .primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .nav-button { min-height: 46px; padding: 9px 11px; gap: 8px; font-size: .9rem; }
-  .sidebar-foot { display: none; }
+  .sidebar-foot { display: flex; justify-content: flex-start; padding: 4px 2px 0; }
   .topbar { min-height: 56px; padding: 8px 12px; }
   .role-picker span { font-size: .85rem; }
   .content { padding: 20px 14px 36px; }
@@ -692,3 +695,7 @@ details[open] > summary { margin-bottom: 9px; }
 .form-stack .reply-kind .check input[type=radio] { width:18px; height:18px; min-height:0; padding:0; margin:0; flex:none; accent-color:var(--primary); }
 .cite-panel summary { padding:0 0 8px; font-weight:800; }
 .cite-panel .cite-picker { max-height:180px; }
+.cite-panel .cite-search { width:100%; margin:0 0 8px; padding:8px 11px; min-height:0; font-size:.9rem; border:1px solid #d9d4c3; border-radius:8px; background:#fff; }
+.suggest-panel > summary { font-weight:800; }
+.suggest-panel p { margin:6px 0 0; }
+.case-reason { margin-top:8px; }

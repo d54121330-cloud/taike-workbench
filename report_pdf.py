@@ -37,13 +37,15 @@ def _edge():
 
 
 def _render(html_text, out_pdf):
+    out_pdf = Path(out_pdf).resolve()
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
+    out_pdf.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="taike-pdf-") as folder:
         source = Path(folder) / "notice.html"
         source.write_text(html_text, encoding="utf-8")
         profile = Path(folder) / "profile"
         result = subprocess.run(
-            [str(_edge()), "--headless=new", "--disable-gpu", "--no-first-run",
+            [str(_edge()), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-background-networking",
              f"--user-data-dir={profile}", f"--print-to-pdf={out_pdf}",
              "--no-pdf-header-footer", source.as_uri()],
             capture_output=True, timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -533,13 +535,13 @@ def minutes_html(meeting, today=None, lang="zh", cache_dir=None):
         f'<td class="nowrap">{_esc(t.get("due") or labels["none"])}</td></tr>'
         for index, t in enumerate(data["tasks"], 1)) or f'<tr><td colspan="4" class="empty">{_esc(labels["no_tasks"])}</td></tr>'
     if lang == "en":
-        foot = (f"Meeting ID: {meeting.get('id')} &middot; Version {meeting.get('version') or 1} &middot; Generated: {_now()} &middot; "
+        foot = (f"Meeting ID: {_esc(meeting.get('id'))} &middot; Version {_esc(meeting.get('version') or 1)} &middot; Generated: {_now()} &middot; "
                 "Produced by Taike Workbench using the company minutes template; please verify before official sign-off.")
     elif lang == "ja":
-        foot = (f"会議番号：{meeting.get('id')} ・ 第 {meeting.get('version') or 1} 版 ・ 作成日時：{_now()} ・ "
+        foot = (f"会議番号：{_esc(meeting.get('id'))} ・ 第 {_esc(meeting.get('version') or 1)} 版 ・ 作成日時：{_now()} ・ "
                 "本会議録は台科電ワークベンチが会社の会議録テンプレートで作成しました。正式承認前に内容をご確認ください。")
     else:
-        foot = (f"會議編號：{meeting.get('id')} ・ 第 {meeting.get('version') or 1} 版 ・ 產生時間：{_now()} ・ "
+        foot = (f"會議編號：{_esc(meeting.get('id'))} ・ 第 {_esc(meeting.get('version') or 1)} 版 ・ 產生時間：{_now()} ・ "
                 "本紀錄依公司會議紀錄套版由臺科電工作台產生，正式送簽前請確認內容。")
     return f"""<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
 <title>{_esc(labels['title'])}－{_esc(data['title'])}</title><style>{CSS}

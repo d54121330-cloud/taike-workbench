@@ -9,8 +9,16 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+TW = timezone(timedelta(hours=8))
+
+
+def wait_days(question, today):
+    raw = question.get("createdAt") or (question.get("history") or [{}])[0].get("at") or question.get("occurredAt")
+    start = datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(TW).date()
+    return (today - start).days
 
 ROOT = Path(__file__).resolve().parents[2]
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
@@ -48,6 +56,7 @@ def load_seed():
 def main():
     state = load_seed()
     today = date.today().isoformat()
+    today_date = date.today()
     meetings = state.get("meetings", [])
     policies = state.get("policies", [])
     questions = state.get("questions", [])
@@ -77,6 +86,8 @@ def main():
     check("執行中會議至少有一筆逾期待辦可示範催辦", any(
         t["status"] == "open" and t.get("due") and t["due"] < today
         for m in active for t in m.get("tasks", [])))
+    check("會議日期都在近 60 天內且不超過今天", all(
+        0 <= (today_date - date.fromisoformat(m["date"])).days <= 60 for m in meetings))
 
     # 流程二：規範與問答
     check("規範共 7 份版本", len(policies) == 7, str(len(policies)))
@@ -94,6 +105,9 @@ def main():
         for p in current))
     check("待核准規範的生效日在今天之後", all(
         p["effective"] > today for p in policies if p["status"] == "review"))
+    check("待生效規範的生效日在 14 天內", all(
+        0 < (date.fromisoformat(p["effective"]) - today_date).days <= 14
+        for p in policies if p["status"] in ("review", "draft", "returned")))
     check("草稿與退回規範不在生效清單", all(
         p["id"] not in [c["id"] for c in current] for p in policies if p["status"] in ("draft", "returned")))
 
@@ -108,6 +122,9 @@ def main():
     check("待主管判斷的題目沒有先給答案或引用", all(
         not q.get("reply") and not q.get("citations") for q in pending))
     check("待主管判斷只有 4 題（颱風、邊界、未生效請假）", len(pending) == 4, str([q["id"] for q in pending]))
+    pending_waits = sorted(wait_days(q, today_date) for q in pending)
+    check("待主管判斷的等待天數都在 4 天內", all(0 <= days <= 4 for days in pending_waits), str(pending_waits))
+    check("等待天數保留 0 天與 4 天示範", pending_waits[0] == 0 and pending_waits[-1] == 4, str(pending_waits))
     check("簡單題已自動回覆（Q-004～Q-009、Q-014）", all(
         next(q for q in questions if q["id"] == qid)["status"] == "answered"
         for qid in ("Q-004", "Q-005", "Q-006", "Q-007", "Q-008", "Q-009", "Q-014")))

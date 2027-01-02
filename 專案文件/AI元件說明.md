@@ -1,6 +1,6 @@
 # 本機 AI 元件與版本清單
 
-整理日期：2026-12-25（2026-12-29 更新：拆成文字／語音兩個 Release 附件）。`ai\` 資料夾約 2.37 GB，**不放在 GitHub**；Release `ai-v2` 有兩個附件：`ai-text.zip`（文字模型、llama.cpp 執行檔與 DLL，解壓後約 1.14 GB）與 `ai-speech.zip`（`whisper-small` + `asr313`，解壓後約 0.74 GB）。第一次啟動 `啟動離線工作台.cmd` 會詢問要完整下載、只下載文字或先跳過，之後可雙擊 `下載AI元件.cmd` 補裝；`first_setup.py` 會驗 SHA256、支援續傳。舊的 `交付\ai.zip`（1.55 GB）與 `ai-v1` 仍可用 `安裝AI元件.py --zip ai.zip` 解壓。沒有 `ai\` 時，工作台的基本表單、流程、規則仍可操作，只是 AI 摘要／錄音轉錄／AI 起草會顯示模型未備妥。
+整理日期：2027-01-02（2026-12-29 拆成文字／語音兩個 Release 附件）。`ai\` 資料夾約 2.37 GB，**不放在 GitHub**；Release `ai-v2` 有兩個附件：`ai-text.zip`（文字模型、llama.cpp 執行檔與 DLL，解壓後約 1.14 GB）與 `ai-speech.zip`（`whisper-small` + `asr313`，解壓後約 0.74 GB）。第一次啟動 `啟動離線工作台.cmd` 會詢問要完整下載、只下載文字或先跳過，之後可雙擊 `下載AI元件.cmd` 補裝；`first_setup.py` 會驗 SHA256（缺檢查碼或解壓路徑不合法會拒絕安裝）、支援續傳。沒有 `ai\` 時，工作台的基本表單、流程、規則仍可操作，只是 AI 摘要／錄音轉錄／AI 起草會顯示模型未備妥。第三方元件授權見 `THIRD_PARTY_NOTICES.md`。
 
 ## 目錄應有的東西
 

@@ -79,7 +79,8 @@ const safeStamp = (iso) => iso ? stamp(iso) : "—";
   function stepper(steps, states) {
     return `<ol class="stepper">${steps.map((step, i) => {
       const st = states[i] || "todo";
-      return `<li class="step is-${st}"><span class="step-marker" aria-hidden="true">${st === "done" ? "✓" : i + 1}</span><strong class="step-name">${escape(stepName(step))}</strong></li>`;
+      const stateText = {done:"已完成", current:"目前步驟", returned:"已退回", todo:"未開始"}[st] || "未開始";
+      return `<li class="step is-${st}"${st === "current" || st === "returned" ? ' aria-current="step"' : ""}><span class="step-marker" aria-hidden="true">${st === "done" ? "✓" : i + 1}</span><span class="sr-only">${stateText}：</span><strong class="step-name">${escape(stepName(step))}</strong></li>`;
     }).join("")}</ol>`;
   }
   function caseFlow({ kind, steps, states, title, badge = null, next = "", owner = "" }) {

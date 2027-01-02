@@ -242,7 +242,7 @@ def unit_tests():
 
     check("版本號比較：v1.2 比 v1.1 新", http_handler._version_tuple("v1.2") > http_handler._version_tuple("v1.1"))
     check("版本號比較：v1.10 比 v1.2 新", http_handler._version_tuple("v1.10") > http_handler._version_tuple("v1.2"))
-    check("taike_config 有版本與儲存庫", taike_config.VERSION == "1.2" and taike_config.REPO == "d54121330-cloud/taike-workbench")
+    check("taike_config 有版本與儲存庫", taike_config.VERSION == "1.3" and taike_config.REPO == "d54121330-cloud/taike-workbench")
     check("更新程式可讀到版本號", program_updater._read_version(ROOT) == taike_config.VERSION)
     check("啟動器會依序試 10 個埠", len(start_workbench.candidate_ports()) == 10
           and start_workbench.candidate_ports()[0] == taike_config.PORT
@@ -292,6 +292,21 @@ def unit_tests():
             first_setup.extract(archive, folder)
             check("只解壓 ai/ 開頭的檔案", (Path(folder) / "ai" / "ok.txt").is_file()
                   and not (Path(folder) / "evil.txt").exists())
+            try:
+                first_setup.verify(partial, {"file": "測試"})
+                rejected = False
+            except RuntimeError:
+                rejected = True
+            check("AI 元件缺檢查碼會拒絕安裝", rejected)
+            evil = Path(folder) / "evil.zip"
+            with zipfile.ZipFile(evil, "w") as zf:
+                zf.writestr("ai/../escape.txt", "no")
+            try:
+                first_setup.extract(evil, folder)
+                blocked = False
+            except RuntimeError:
+                blocked = True
+            check("AI 壓縮檔不可跳脫 ai 資料夾", blocked and not (Path(folder) / "escape.txt").exists())
     finally:
         server.shutdown()
         server.server_close()

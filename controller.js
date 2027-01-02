@@ -4,7 +4,7 @@
     openQuestion, openAsk, editMeeting, editLanguages, editPolicy, noticeForm, exportKpi, exportArchive,
     revisionForm, reviewForm, assignmentFields, clauseFields} = V;
   const storageKey = "taike-workbench-pilot-v2";
-  const localServer = location.protocol === "http:" && location.hostname === "127.0.0.1";
+  const localServer = ["http:","https:"].includes(location.protocol) && ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
   const sizeLimit = 1024 * 1024;
   const backupLimit = 64 * sizeLimit;
   let state, revision = 0, role = "ma", busy = false;
@@ -58,12 +58,18 @@
 
   function exportBackup() {
     V.download("台科電工作台-完整備份.json",JSON.stringify({format:"taike-workbench",version:1,state}),"application/json");
-    showToast("已匯出工作台資料。錄音請一併保存 attachments 資料夾。");
+    showToast("已匯出文字資料 JSON（不含錄音檔；完整備份請到系統設定按「下載完整備份 ZIP」）。");
   }
+  const errorMessage = (error, fallback) =>
+    error instanceof TypeError ? "無法連線到本機工作台，請確認啟動視窗仍開著。" : (error?.message || fallback);
 
   function downloadAttachment(kind, id) {
     const file = V.attachment(kind,id);
     if (!file) return;
+    if (file.missing || (!file.recording && !file.dataUrl)) {
+      showToast("附件檔案已遺失（可能未隨資料一起備份），請重新上傳。");
+      return;
+    }
     if (file.recording) {
       const link = document.createElement("a");
       link.href = "/api/audio/" + file.recording;
@@ -145,7 +151,7 @@
           V.updateState(state,"資料儲存在本機 SQLite。");
       }
       roleField.disabled = false;
-      void checkProgramUpdate();
+      if (localServer && localStorage.getItem("taike-auto-update") !== "0") void checkProgramUpdate();
     } catch (error) {
       V.storageError(error.message);
     }
@@ -282,7 +288,16 @@
     const reply = modal.querySelector('form[data-form="question.confirm"] textarea[name="reply"]');
     if (!btn || !reply) return;
     const changed = reply.value.trim() !== String(reply.defaultValue || "").trim();
-    btn.textContent = changed ? "用本機 AI 幫我整理成正式回覆" : "用本機 AI 找條文並起草";
+    btn.textContent = changed ? "用本機 AI 幫我整理成正式回覆" : "用本機 AI 找條文並起草（約 10～30 秒）";
+  }
+  function toggleCaseReason(form) {
+    if (!form) return;
+    const box = form.querySelector("[data-case-reason]");
+    if (!box) return;
+    const isCase = form.querySelector('input[name="replyKind"]:checked')?.value === "case";
+    box.hidden = !isCase;
+    const input = box.querySelector("textarea");
+    if (input) input.required = isCase;
   }
   function selectedQuestionCitations(form) {
     const keys = [...form.querySelectorAll('input[name="citation"]:checked')].map(input => input.value);
@@ -442,11 +457,20 @@
       buttons.forEach(btn => { btn.disabled = false; });
     }
   }
+  document.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target.matches?.("[data-cite-search]")) event.preventDefault();
+  });
   document.addEventListener("input", event => {
     if (event.target.id === "work-search") V.searchWork(event.target.value, event.target);
     if (event.target.name === "reply") syncQuestionAiLabel();
+    if (event.target.matches?.("[data-cite-search]")) {
+      const panel = event.target.closest(".cite-panel");
+      const query = event.target.value.trim().toLowerCase();
+      for (const row of panel?.querySelectorAll(".cite-item") || []) row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
+    }
   });
   document.addEventListener("change",async event => {
+    if (event.target.name === "replyKind") toggleCaseReason(event.target.form);
     if (event.target === roleField) {
       if (busy) roleField.value = role;
       else V.changeRole(role = roleField.value);
@@ -613,9 +637,15 @@
         await waitForRestart(before);
         location.reload();
       } catch (error) {
-        try { V.setStorage(await storageRequest(""), error.message); } catch { V.showToast(error.message); }
+        try { V.setStorage(await storageRequest(""), errorMessage(error, "無法更新程式。")); } catch { V.showToast(errorMessage(error, "無法更新程式。")); }
       }
       finally { busy = false; }
+    }
+    else if (kind === "update-auto") {
+      const next = localStorage.getItem("taike-auto-update") === "0" ? "1" : "0";
+      localStorage.setItem("taike-auto-update", next);
+      showToast(next === "1" ? "已開啟：開機時檢查更新。" : "已關閉：開機不連 GitHub。");
+      if (V.currentPage() === "storage") { try { V.setStorage(await storageRequest("")); } catch { /* ignore */ } }
     }
     else if (kind === "update-dismiss") {
       document.querySelector("#update-banner")?.setAttribute("hidden", "");
@@ -692,6 +722,7 @@
       if (action.dataset.template === "個案核准") {
         const radio = form.querySelector('input[name="replyKind"][value="case"]');
         if (radio) radio.checked = true;
+        toggleCaseReason(form);
         form.elements.caseReason?.focus();
       } else {
         reply.focus();
@@ -707,6 +738,7 @@
       if (!form || role !== "manager") return;
       const radio = form.querySelector('input[name="replyKind"][value="case"]');
       if (radio) radio.checked = true;
+      toggleCaseReason(form);
       const reply = form.elements.reply;
       if (!reply.value.trim() || reply.value.trim() === String(reply.defaultValue || "").trim()) {
         reply.value = "本案經主管個案核准，得依實際情況辦理；此為個案處理，不作為通則。";
@@ -764,7 +796,7 @@
         await apply("meeting.notice",{id,files:result.files.map(file => file.name)},"已產生通知 PDF。");
         openMeeting(id);
         showToast("PDF 已存到 本機資料\\通知PDF");
-      } catch (error) { showToast(error.message); }
+      } catch (error) { showToast(errorMessage(error, "無法產生通知 PDF。")); }
       finally { busy = false; }
     }
     else if (kind === "meeting-minutes") {
@@ -805,7 +837,7 @@
         }
       } catch (error) {
         if (handle?.remove) { try { await handle.remove(); } catch { /* ignore */ } }
-        showToast(error.message);
+        showToast(errorMessage(error, "無法產生會議紀錄 PDF。"));
       } finally { busy = false; }
     }
     else if (kind === "meeting-sent") noticeForm(id);

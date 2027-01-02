@@ -13,6 +13,8 @@ from pathlib import Path
 MAX_ATTACHMENT = 1024 * 1024
 MAX_AUDIO = 2 * 1024**3
 MAX_SNAPSHOT = 64 * 1024 * 1024
+MAX_TOTAL_ATTACHMENTS = 8 * 1024**3
+SCHEMA_VERSION = 1
 ATTACHMENT_ID = re.compile(r"[a-f0-9]{64}")
 MIME = re.compile(r"[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+")
 
@@ -42,6 +44,11 @@ class LocalStore:
                     saved_at TEXT NOT NULL
                 )
             """)
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError("這份本機資料來自較新版本的工作台，請更新程式後再開啟。")
+            if version < SCHEMA_VERSION:
+                db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def connect(self):
         return sqlite3.connect(self.directory / "workbench.sqlite3", timeout=5)
@@ -88,20 +95,31 @@ class LocalStore:
         for record in self.records(state):
             attachment = record.get("attachment")
             if attachment:
-                if attachment.get("recording"):
+                if attachment.get("recording") or attachment.get("missing") or "digest" not in attachment:
                     continue
                 digest = attachment.pop("digest")
                 if not ATTACHMENT_ID.fullmatch(digest):
                     raise ValueError("Invalid attachment reference")
                 if digest not in encoded_files:
-                    data = (self.attachments / digest).read_bytes()
-                    if hashlib.sha256(data).hexdigest() != digest:
-                        raise OSError("Attachment checksum mismatch")
-                    encoded_files[digest] = base64.b64encode(data).decode("ascii")
-                attachment["dataUrl"] = f'data:{attachment["type"]};base64,{encoded_files[digest]}'
+                    path = self.attachments / digest
+                    try:
+                        data = path.read_bytes()
+                        if hashlib.sha256(data).hexdigest() != digest:
+                            raise OSError("Attachment checksum mismatch")
+                        encoded_files[digest] = base64.b64encode(data).decode("ascii")
+                    except OSError:
+                        encoded_files[digest] = None
+                if encoded_files[digest] is None:
+                    attachment["missing"] = True
+                else:
+                    attachment["dataUrl"] = f'data:{attachment["type"]};base64,{encoded_files[digest]}'
         return {"revision": revision, "state": state}
 
     def store_attachment(self, item):
+        if item.get("missing"):
+            return {"name": str(item.get("name") or "附件")[:255],
+                    "type": str(item.get("type") or "application/octet-stream")[:120],
+                    "size": int(item.get("size") or 0), "missing": True}
         if item.get("recording"):
             digest = item["recording"]
             if not isinstance(digest,str) or not ATTACHMENT_ID.fullmatch(digest):
@@ -155,6 +173,7 @@ class LocalStore:
                     if not isinstance(attachment, dict):
                         raise ValueError("附件格式無法讀取。")
                     record["attachment"] = self.store_attachment(attachment)
+            self.prune_attachments(state)
             if row is not None:
                 saved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
                 db.execute("INSERT OR IGNORE INTO workbench_history (revision, snapshot, saved_at) VALUES (?, ?, ?)",
@@ -166,3 +185,32 @@ class LocalStore:
                 ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, snapshot=excluded.snapshot
             """, (revision, json.dumps(state, ensure_ascii=False, separators=(",", ":"))))
         return revision
+
+    def prune_attachments(self, state):
+        """清掉沒被任何紀錄引用、且超過一天的暫存／孤兒附件；同時檢查總容量上限。"""
+        if not self.attachments.is_dir():
+            return
+        referenced = set()
+        for record in self.records(state):
+            attachment = record.get("attachment") or {}
+            if attachment.get("recording"):
+                referenced.add(str(attachment["recording"]))
+            if attachment.get("digest"):
+                referenced.add(str(attachment["digest"]))
+        now = datetime.now(timezone.utc).timestamp()
+        total = 0
+        for path in self.attachments.iterdir():
+            if not path.is_file():
+                continue
+            if not ATTACHMENT_ID.fullmatch(path.name):
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if path.name not in referenced and now - stat.st_mtime > 86400:
+                path.unlink(missing_ok=True)
+                continue
+            total += stat.st_size
+        if total > MAX_TOTAL_ATTACHMENTS:
+            raise ValueError("附件總容量超過 8 GB，請先清理不需要的錄音檔。")

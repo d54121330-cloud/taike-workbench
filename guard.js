@@ -2,27 +2,39 @@
   function reveal() { document.documentElement.style.visibility = ""; }
   if (location.protocol !== "file:") return;
   try {
-    // 連接埠與 taike_config.py 的 PORT 一致；改連接埠時兩邊一起改。
-    var APP = "http://127.0.0.1:8768/";
+    // 連接埠預設與 taike_config.py 的 PORT 一致；啟動器會在 8768～8777 找空閒埠。
+    var PORTS = [];
+    for (var p = 8768; p <= 8777; p++) PORTS.push(p);
+    var VERSION = "v1.3";
+    var currentPort = PORTS[0];
     document.documentElement.style.visibility = "hidden";
     var redirected = false;
-    function enter() {
+    function appUrl(port) { return "http://127.0.0.1:" + port + "/"; }
+    function enter(port) {
       if (redirected) return;
       redirected = true;
-      location.replace(APP);
+      location.replace(appUrl(port));
     }
-    function probe(callback) {
-      var settled = false;
-      var timer = setTimeout(function () { if (!settled) { settled = true; callback(false); } }, 2500);
-      try {
-        fetch(APP + "api/status", { mode: "no-cors", cache: "no-store" }).then(function () {
-          if (!settled) { settled = true; clearTimeout(timer); callback(true); }
-        }, function () {
-          if (!settled) { settled = true; clearTimeout(timer); callback(false); }
-        });
-      } catch (error) {
-        if (!settled) { settled = true; clearTimeout(timer); callback(false); }
-      }
+    function probePort(port) {
+      return new Promise(function (resolve) {
+        var settled = false;
+        var timer = setTimeout(function () { if (!settled) { settled = true; resolve(false); } }, 1500);
+        try {
+          fetch(appUrl(port) + "api/status", { mode: "no-cors", cache: "no-store" }).then(function () {
+            if (!settled) { settled = true; clearTimeout(timer); resolve(true); }
+          }, function () {
+            if (!settled) { settled = true; clearTimeout(timer); resolve(false); }
+          });
+        } catch (error) {
+          if (!settled) { settled = true; clearTimeout(timer); resolve(false); }
+        }
+      });
+    }
+    function findServer() {
+      return Promise.all(PORTS.map(probePort)).then(function (results) {
+        var index = results.indexOf(true);
+        return index >= 0 ? PORTS[index] : 0;
+      });
     }
     function launcher() {
       try { window.stop(); } catch (error) {}
@@ -47,20 +59,29 @@
 <body>
 <div class="card">
 <h1>台科電工作台</h1>
-<div class="ver">v1.2</div>
+<div class="ver">${VERSION}</div>
 <ol>
 <li>關閉這一頁，到資料夾雙擊「<b>啟動離線工作台.cmd</b>」。</li>
 <li>工作台會在背景啟動，不必保留黑色視窗。</li>
 <li>瀏覽器會自動開啟工作台；這一頁也會跟著自動轉過去。</li>
 </ol>
-<a class="go" href="${APP}">立刻開啟工作台</a>
-<div class="wait">● 正在檢查本機伺服器，啟動後會自動轉向…</div>
+<a class="go" href="${appUrl(currentPort)}">立刻開啟工作台</a>
+<div class="wait">● 正在檢查本機伺服器（8768～8777），啟動後會自動轉向…</div>
 <div class="tip">小提示：請用「啟動離線工作台.cmd」開啟（預設 8768 埠，被占用會自動換下一個）。如果按了按鈕還是顯示「無法存取」，通常是伺服器還沒啟動；請看本機資料\\啟動紀錄.log。</div>
 </div>
 </body>`;
       reveal();
-      setInterval(function () { probe(function (ok) { if (ok) enter(); }); }, 2000);
+      setInterval(function () {
+        findServer().then(function (port) {
+          if (port) enter(port);
+          var link = document.querySelector(".go");
+          if (link) link.href = appUrl(port || currentPort);
+        });
+      }, 2000);
     }
-    probe(function (ok) { if (ok) enter(); else launcher(); });
+    findServer().then(function (port) {
+      if (port) enter(port);
+      else { currentPort = PORTS[0]; launcher(); }
+    });
   } catch (error) { reveal(); }
 })();

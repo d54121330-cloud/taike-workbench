@@ -102,6 +102,7 @@
       typeof entry.at === "string" && Number.isFinite(Date.parse(entry.at)));
     const title = item => typeof item.title === "string" && log(item);
     const attachment = item => !item.attachment || (
+      typeof item.attachment.name === "string" && item.attachment.missing === true) || (
       typeof item.attachment.name === "string" && /^[a-f0-9]{64}$/.test(item.attachment.recording || "") &&
       Number.isInteger(item.attachment.size) && item.attachment.size > 0 && item.attachment.size <= 2**31) || (
       typeof item.attachment.name === "string" &&
@@ -118,7 +119,7 @@
         Object.hasOwn(questionStatus,item.status) && Array.isArray(item.citations) &&
         item.citations.every(citation => citation && typeof citation.text === "string") &&
         (!item.archivedAt || (typeof item.archivedAt === "string" &&
-          !Number.isNaN(Date.parse(item.archivedAt)) && item.status === "replied"))) &&
+          !Number.isNaN(Date.parse(item.archivedAt)) && ["replied","answered"].includes(item.status)))) &&
       records(state.notices ?? [], item => Object.hasOwn(people,item.to) && Number.isFinite(Date.parse(item.at))),
       "備份或既有紀錄格式不完整，請確認來源。");
     return migrate(state);
@@ -407,8 +408,9 @@
       } else if (action === "meeting.languages") {
         ensure(isEmployee(role) && meeting.owner === role, "只有承辦這場會議的員工可以編輯三語版本。");
         ensure(meeting.status === "languages", "請先完成原稿複查。");
-        meeting.note = noteWithTasks(meeting.note, meeting.tasks);
-        meeting.translations = Object.fromEntries(Object.keys(languages).map(lang => [lang,clean(data[lang])]));
+        const zh = noteWithTasks(clean(data.zh), meeting.tasks);
+        meeting.note = zh;
+        meeting.translations = Object.fromEntries(Object.keys(languages).map(lang => [lang,lang === "zh" ? zh : clean(data[lang])]));
         ensure(hasTranslations(meeting) && Object.values(meeting.translations).every(value => value.length <= 500000), "請填齊繁中、英文及日文版本。");
         append(meeting, "已存三語版本。");
       } else if (action === "meeting.submit") {
@@ -427,6 +429,7 @@
       } else if (action === "meeting.sent") {
         permit("manager");
         ensure(["active","closed"].includes(meeting.status), "只有已核准的會議可以登記寄出。");
+        ensure(meeting.notice?.at, "請先產生通知 PDF，再登記已寄出。");
         const to = clean(data.to);
         ensure(to && to.length <= 200, "請填寫收件信箱。");
         meeting.notice = { ...(meeting.notice || {}), sentAt: new Date().toISOString(), sentTo: to };
@@ -510,7 +513,7 @@
       question.revisionKey = policyKey(draft);
       append(draft, prefilled ? `由提問 ${question.id} 建立，已依主管草稿預填 ${prefilled}（請校對後送審）。` : `由提問 ${question.id} 建立，交員工整理。`);
       append(question,`主管已建立規範修訂案 ${draft.id}${prefilled ? `（預填 ${prefilled}）` : ""}。`);
-      notify(question.author,`請整理提問 ${question.id} 的規範草稿`,"policies",draft.id);
+      notify(draft.owner,`請整理提問 ${question.id} 的規範草稿`,"policies",draft.id);
     } else if (action === "policy.import") {
       ensure(isEmployee(role), "目前角色無法執行這個操作。");
       const docs = Array.isArray(data.documents) ? data.documents : [];
@@ -633,7 +636,7 @@
         state.policies.unshift(draft);
         question.revisionKey = policyKey(draft);
         append(draft,"由提問 " + question.id + " 產生修訂草稿，待承辦查核。");
-        notify("ma","規範修訂草稿待查核｜" + draft.title,"policies",draft.id);
+        notify(draft.owner,"規範修訂草稿待查核｜" + draft.title,"policies",draft.id);
       }
       question.reply = reply;
       question.citations = citations;

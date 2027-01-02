@@ -2,7 +2,7 @@
 
 這份說明分成三部分：**上傳前準備**、**上傳步驟（用 GitHub Desktop）**、**找別人一起改**。
 
-> 2026-12-28 現況：專案已上傳到 <https://github.com/d54121330-cloud/taike-workbench> 並設為 **Public**（已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench.zip`（約 100 MB）→ 解壓 → 雙擊 `啟動離線工作台.cmd`（第一次會自動下載 AI 元件）。要一起改的人：按 **Fork** → 在自己那份改 → **Contribute → Open pull request**；維護者按合併。之後更新程式：系統設定 →「檢查並更新程式」或雙擊 `更新程式.cmd`，不需重新下載大檔。
+> 2027-01-02 現況：專案在 <https://github.com/d54121330-cloud/taike-workbench>（Public，已清掉個人信箱與本機路徑）。想直接使用的人：到 Releases 下載 `taike-workbench-v1.3.zip` → 解壓 → 雙擊 `啟動離線工作台.cmd`（第一次會問要不要下載 AI 元件，Release `ai-v2` 有 `ai-text.zip`／`ai-speech.zip`）。要一起改的人：按 **Fork** → 修改 → **Contribute → Open pull request**。更新程式：系統設定 →「檢查並更新程式」或雙擊 `更新程式.cmd`（會下載 Release 的 `taike-update-v1.3.zip` 並驗 SHA256）。
 
 ---
 
@@ -14,14 +14,14 @@
    - `requirements.txt`：Python 安裝清單（PDF OCR 用）。
    - `專案文件\AI元件說明.md`：AI 模型與套件怎麼另外放。
 2. **不會上傳的東西（很重要）**
-   - `ai\`：約 2.37 GB（模型、AI 執行檔、語音套件），GitHub 單檔上限 100 MB，放上去會失敗；改用 Releases 的 `ai.zip`（打包後 1.81 GB，已排除舊 asr 與 whisper base，低於 2 GB 上限）。
+   - `ai\`：約 2.37 GB（模型、AI 執行檔、語音套件），GitHub 單檔上限 100 MB，放上去會失敗；改用 Release `ai-v2` 的 `ai-text.zip`（約 1.05 GB）與 `ai-speech.zip`（約 0.5 GB），第一次啟動可選下載。
    - `本機資料\`：SQLite 資料庫、附件、啟動紀錄、備份（含你的測試紀錄）。
    - `.opencode\`、`__pycache__\`、`*.log`、`*.lock`、`備份\`、`交付\`、`ai.zip`、`剛剛做了什麼.html`。
    - 如果之後有 `.env`、API 金鑰、密碼，也在排除清單內。
-   - 最新上傳前檢查結果（2026-12-28）：63 個檔案、12.90 MB，最大是示範影片 6.76 MB，無金鑰。
+   - 最新檢查結果請執行 `python -B "專案文件\工具\上傳前檢查.py"`（會掃描 git 追蹤檔案、PDF 文字與個資）。
 3. **你要先確認**
    - 決定 GitHub 存放庫名稱，例如 `taike-workbench`。
-   - 這個專案建議設 **Private（私人）**，因為有公司名稱、模擬資料與流程文件。
+   - 目前設為 **Public**（已清掉個資）；若之後要放公司真實資料再改回 Private。
    - 確認要一起改的人有 GitHub 帳號（把帳號名稱記下來）。
 4. **建議先檢查**
    - 確定 `README.md` 沒有你的私人資訊。
@@ -49,7 +49,7 @@
 
 1. 左下角 Summary 填「第一次上傳」→ 按 **Commit to main**。
 2. 按上方 **Publish repository**。
-3. 勾選 **Keep this code private** → 按 **Publish repository**。
+3. 要不要勾 **Keep this code private** 依需求決定（目前專案為 Public）→ 按 **Publish repository**。
 4. 完成後，到 GitHub 網頁看你的帳號下就會出現 `taike-workbench`。
 
 ### 第 4 步：之後你有修改時
@@ -89,14 +89,14 @@
 | 方法 | 做法 | 適合 |
 | --- | --- | --- |
 | ① 雲端硬碟（最簡單） | 把整個 `ai\` 資料夾壓縮成 zip（約 2 GB），上傳到 Google Drive／OneDrive／公司 NAS，給對方下載後解壓到專案根目錄，變成 `臺科電工作台\ai\` | 公司同事、一次給幾個人 |
-| ② GitHub Releases | 在 GitHub 儲存庫右側 Releases → Create a new release，把 `ai.zip` 當附件上傳（單檔上限 2 GB）；對方從 Releases 下載後解壓到專案根目錄 | 想跟程式碼放同一個地方 |
+| ② GitHub Releases | 在 GitHub 儲存庫右側 Releases → Create a new release，把 `ai-text.zip`、`ai-speech.zip` 當附件上傳（單檔上限 2 GB）；對方從 Releases 下載後解壓到專案根目錄 | 想跟程式碼放同一個地方 |
 | ③ 各自下載（最小） | 不上傳模型，照 `專案文件\AI元件說明.md` 自行下載 Qwen2.5-1.5B 模型、llama.cpp 與 Whisper small 放進 `ai\` | 對方有網路、想自己裝 |
 
 注意：
 - `ai\` 目前約 2.37 GB（含文字模型 1.07 GB、Whisper small 486 MB、語音套件 274 MB、舊版 asr 與 llama 工具檔）。`打包AI元件.py` 預設已排除舊 `ai\asr`（Python 3.12 版）與 whisper base，原始大小 1.81 GB；壓縮後請確認小於 2 GB 再上傳。
 - 沒有 `ai\` 也能開工作台、走表單與規則流程，只是 AI 摘要／錄音轉錄／AI 答覆草稿不能用。
 - 模型檔不要放進 Git 本身；GitHub 單檔上限 100 MB，會被拒絕。
-- 就算照 `AI交接手冊` 四步做完，仍有三件事不會和原維護者的電腦一樣：① Gmail 寄信要自己寄（目前是用 OpenCode AI 在已登入的 Chrome 手動寄出）② `本機資料\` 各自獨立，不會同步 ③ 角色是下拉選單切換、沒有帳號權限。GitHub 是「一起改程式」，不是「一起用同一份資料」。
+- 就算照 `AI交接手冊` 四步做完，仍有三件事不會和原維護者的電腦一樣：① Gmail 寄信要自己寄（工作台可產生 PDF 與帶入收件人的 Gmail 連結，附件由人自行加入）② `本機資料\` 各自獨立，不會同步 ③ 角色是下拉選單切換、沒有帳號權限。GitHub 是「一起改程式」，不是「一起用同一份資料」。
 
 ---
 
@@ -118,4 +118,4 @@
 - 外部 Gmail／信箱通知與逾期催辦。
 - SQLite 改 PostgreSQL（多人同時使用）。
 - 自動化流程測試。
-- 詳細見 `專案文件\流程對照檢查.md` 與 `專案文件\優化建議表.html`。
+- 詳細見 `專案文件\流程對照檢查.md`。

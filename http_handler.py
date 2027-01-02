@@ -9,10 +9,15 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
+import zipfile
+from datetime import datetime
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from urllib.parse import quote
 
 from local_store import MAX_AUDIO, ATTACHMENT_ID, Conflict, LocalStore, MAX_SNAPSHOT
 from ai_service import generate_reply, meeting_draft, progress, recognize, recording_draft, translate_note
@@ -81,6 +86,8 @@ def latest_release(max_age=600):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30
+
     def storage_folders(self):
         store = self.server.workbench
         return {"database": store.directory, "attachments": store.attachments, "samples":ROOT / "模擬資料",
@@ -92,7 +99,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'")
+        self.send_header("X-Frame-Options","DENY")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self'")
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
@@ -102,9 +111,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status,"application/json; charset=utf-8",json.dumps(body,ensure_ascii=False).encode())
 
     def valid_origin(self):
-        host = f"127.0.0.1:{self.server.server_port}"
+        port = self.server.server_port
+        host = self.headers.get("Host")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"):
+            return False
         origin = self.headers.get("Origin")
-        return self.headers.get("Host") == host and origin in (None,f"http://{host}")
+        return origin in (None, f"http://{host}")
 
     def do_GET(self):
         if not self.valid_origin():
@@ -123,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type","application/octet-stream")
                 self.send_header("Content-Disposition","attachment")
                 self.send_header("Content-Length",str(path.stat().st_size))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
                 self.end_headers()
                 shutil.copyfileobj(handle,self.wfile)
             return
@@ -144,18 +158,28 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 info = {"current": VERSION, "latest": "", "tag": "", "release_url": "", "newer": False, "offline": True}
             return self.send_json(200, info)
+        if self.path == "/api/storage/export":
+            try:
+                return self.storage_export()
+            except (OSError, sqlite3.Error, zipfile.BadZipFile):
+                return self.send_json(503, {"error":"無法建立完整備份 ZIP，請檢查磁碟空間。"})
         if self.path == "/api/storage":
             store = self.server.workbench
             database = store.directory / "workbench.sqlite3"
             text_ready, speech_ready = ai_components()
             with _release_lock:
                 cached = _release_cache["data"] or {}
+            def display_path(path):
+                try:
+                    return str(Path(path).resolve().relative_to(ROOT))
+                except ValueError:
+                    return str(Path(path).resolve().name)
             return self.send_json(200, {
-                "root":str(store.directory.resolve()),
-                "database":str(database.resolve()),
-                "attachments":str(store.attachments.resolve()),
-                "samples":str(self.storage_folders()["samples"].resolve()),
-                "backups":str(self.storage_folders()["backups"].resolve()),
+                "root":"本機資料" if store.directory.name == "本機資料" else display_path(store.directory),
+                "database":f"本機資料\\{database.name}" if store.directory.name == "本機資料" else display_path(database),
+                "attachments":display_path(store.attachments),
+                "samples":display_path(self.storage_folders()["samples"]),
+                "backups":display_path(self.storage_folders()["backups"]),
                 "history":store.history(10),
                 "version": VERSION,
                 "latest": cached.get("latest", ""),
@@ -283,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 import program_updater
                 result = program_updater.update_program()
+            except RuntimeError as error:
+                return self.send_json(503, {"error": str(error)})
             except Exception:
                 return self.send_json(503, {"error": "無法連線到 GitHub 更新程式；目前版本未變更，請稍後再試。"})
             self.send_json(200, result)
@@ -379,10 +405,33 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
             return self.send_json(503, {"error": str(exc) if isinstance(exc, RuntimeError) else "無法產生會議紀錄 PDF，請稍後再試或檢查網路與 Edge。"})
 
+    def storage_export(self):
+        if not self.valid_origin():
+            return self.send_json(403, {"error":"請從本機工作台下載備份。"})
+        store = self.server.workbench
+        database = store.directory / "workbench.sqlite3"
+        if not database.is_file():
+            return self.send_json(409, {"error":"目前沒有可備份的資料庫。"})
+        name = f"台科電工作台-完整備份-{datetime.now():%Y%m%d-%H%M%S}.zip"
+        with tempfile.TemporaryDirectory() as folder:
+            temp = Path(folder)
+            copy = temp / "workbench.sqlite3"
+            with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(copy)) as target:
+                source.backup(target)
+            output = temp / "backup.zip"
+            with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.write(copy, "workbench.sqlite3")
+                if store.attachments.is_dir():
+                    for item in sorted(store.attachments.iterdir()):
+                        if item.is_file() and ATTACHMENT_ID.fullmatch(item.name):
+                            archive.write(item, f"attachments/{item.name}")
+                archive.writestr("還原說明.txt", "解壓後把 workbench.sqlite3 與 attachments 資料夾放回「本機資料」資料夾，再重新啟動工作台。\n")
+            data = output.read_bytes()
+        disposition = 'attachment; filename="taike-backup.zip"; filename*=UTF-8\'\'' + quote(name)
+        self.send(200, "application/zip", data, {"Content-Disposition": disposition})
+
     def storage_action(self):
-        host = f"127.0.0.1:{self.server.server_port}"
-        if (not self.valid_origin() or self.headers.get("Origin") != f"http://{host}"
-                or self.headers.get("X-Taike-Local") != "storage"):
+        if not self.valid_origin() or self.headers.get("X-Taike-Local") != "storage":
             return self.send_json(403, {"error":"請從本機工作台執行操作。"})
         folders = self.storage_folders()
         try:
@@ -448,7 +497,9 @@ class Handler(BaseHTTPRequestHandler):
             revision = self.server.workbench.save(payload.get("revision"), payload.get("state"))
         except Conflict as error:
             return self.send_json(409, {"error":str(error)})
-        except (ValueError, RecursionError):
+        except ValueError as error:
+            return self.send_json(422, {"error":str(error) if str(error) else "工作台資料或附件格式不正確。"})
+        except RecursionError:
             return self.send_json(422, {"error":"工作台資料或附件格式不正確。"})
         except (OSError, sqlite3.Error):
             return self.send_json(503, {"error":"無法寫入本機資料，請檢查資料目錄後再試。"})
@@ -457,12 +508,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def is_workbench_alive(port):
     try:
-        import socket
-        with socket.create_connection(("127.0.0.1",port),timeout=2) as sock:
-            sock.sendall(f"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode("ascii"))
-            data = sock.recv(1024)
-            head = data.split(b"\r\n",1)[0]
-            return b"200" in head and b"ocr" in data
-    except OSError:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as response:
+            data = json.load(response)
+        return response.status == 200 and isinstance(data, dict) and "ocr" in data and "started" in data and "version" in data
+    except (OSError, ValueError, urllib.error.URLError):
         return False
 

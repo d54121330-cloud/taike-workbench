@@ -1,6 +1,6 @@
 (() => {
   const M = globalThis.Taike;
-  const localServer = location.protocol === "http:" && location.hostname === "127.0.0.1";
+  const localServer = ["http:","https:"].includes(location.protocol) && ["127.0.0.1","localhost","[::1]"].includes(location.hostname);
   const K = globalThis.TaikeKit;
   const { icon, escape, marker, connection, button, linkButton, info, heroView, table, toneMeeting, toneTask, toneQuestion, overdue, stamp, safeStamp, meetingStages, meetingStageRoles, policyStages, policyStageRoles, meetingFlow, policyFlow, positionText, caseFlow, stageCell, policyNext, policyOwner } = K;
   const main = document.querySelector("#main");
@@ -63,7 +63,10 @@
     const pages = ["meetings","policies","documents","notices","storage"];
     document.body.dataset.module = module;
     const unreadByArea = { meetings: 0, policies: 0, notices: 0 };
-    for (const notice of roleNotices()) if (!notice.read && notice.area in unreadByArea) unreadByArea[notice.area]++;
+    for (const notice of roleNotices()) if (!notice.read) {
+      if (notice.area in unreadByArea) unreadByArea[notice.area]++;
+      unreadByArea.notices++;
+    }
     nav.innerHTML = pages.map(key => {
       const unread = unreadByArea[key] || 0;
       return `<button type="button" class="nav-button" data-do="nav" data-id="${key}"${key === page ? ' aria-current="page"' : ""}>${icon(meta[key])}<span>${pageNames[key]}</span>${unread ? `<span class="nav-count" aria-label="${unread} 則未讀">${unread}</span>` : ""}</button>`;
@@ -240,8 +243,8 @@
     const escalated = state.questions.filter(M.questionPending);
     const review = state.policies.filter(p => p.status === "review");
     const queueRows = escalated.map(q =>
-      `<tr class="pending-row"><td class="row-title">${escape(q.title)}</td><td class="nowrap">${escape(M.questionTopic(state,q))}</td><td>${escape(M.people[q.author].name)}</td><td class="nowrap">${waitBadge(q)}</td><td>${escape(M.questionSuggestion(state,q).label)}</td><td>${linkButton("審閱並回覆","open-question",q.id)}</td></tr>`);
-    const queue = info("待我回覆的問答",table(["問題","主題","提出人","已等","處理建議","操作"],queueRows,"目前沒有待回覆的問答。"));
+      `<tr class="pending-row"><td class="row-title">${escape(q.title)}</td><td class="compact-hide nowrap">${escape(M.questionTopic(state,q))}</td><td class="compact-hide">${escape(M.people[q.author].name)}</td><td class="nowrap">${waitBadge(q)}</td><td class="compact-hide">${escape(M.questionSuggestion(state,q).label)}</td><td>${linkButton("審閱並回覆","open-question",q.id)}</td></tr>`);
+    const queue = info("待我回覆的問答",table(["問題",["主題"],["提出人"],"已等",["處理建議"],"操作"],queueRows,"目前沒有待回覆的問答。"));
     const pList = policyTable("待我核准的規範", review, "目前沒有待核准的規範。",{showStage:false});
     const answered = state.questions.filter(q => !M.questionPending(q) && !q.archivedAt);
     const answeredRows = answered.map(q =>
@@ -275,7 +278,7 @@
       `<tr><td class="row-title">${escape(n.title)}</td><td class="compact-hide nowrap">${escape(stamp(n.at))}</td><td>${marker("已讀","gray")}</td><td>${noticeLink(n)}</td></tr>`);
     const unread = roleNotices().filter(n => !n.read).length;
     return heroView({ title:"通知", copy: `${unread ? `${unread} 則未讀` : "目前沒有未讀通知"}・只是提醒；回覆與紀錄在規範與問答／會議與待辦` }) +
-      info("未讀通知",table(["事項",["時間"],"狀態","操作"],unreadRows,"目前沒有未讀通知。")) +
+      info("未讀通知",table(["事項",["時間"],"狀態","操作"],unreadRows,"新通知會出現在這裡。")) +
       (readItems.length ? `<details class="archive-panel"><summary>已讀通知（${readItems.length} 則）</summary>${table(["事項",["時間"],"狀態","操作"],readRows,"")}</details>` : "");
   }
   function storageView() {
@@ -286,8 +289,10 @@
     const versionNote = storageDetails.newer && latest ? `（有新版本 v${escape(latest)}）` : latest && latest === version ? "（最新）" : "";
     const aiText = storageDetails.ai_text ? "已安裝" : "未安裝";
     const aiSpeech = storageDetails.ai_speech ? "已安裝" : "未安裝";
+    const autoUpdate = localStorage.getItem("taike-auto-update") !== "0";
     const versionRows = [
       `<tr><td class="row-title nowrap">程式版本</td><td>v${escape(version)}${versionNote}</td><td>${linkButton("檢查並更新程式","program-update")}</td></tr>`,
+      `<tr><td class="row-title nowrap">開機檢查更新</td><td>${autoUpdate ? "開啟（開機時連 GitHub 查新版）" : "關閉（不自動連網）"}</td><td>${button("切換","update-auto",{kind:"inline"})}</td></tr>`,
       `<tr><td class="row-title nowrap">本機 AI・文字模型</td><td>${aiText}（摘要、翻譯、起草）</td><td>缺少時雙擊資料夾的 下載AI元件.cmd</td></tr>`,
       `<tr><td class="row-title nowrap">本機 AI・語音</td><td>${aiSpeech}（錄音轉文字）</td><td></td></tr>`,
     ];
@@ -299,7 +304,7 @@
     return header + info("版本與本機 AI",table(["項目","目前狀況","操作"],versionRows,"")) +
       info("儲存位置",table(["項目","實際路徑","操作"],rows,"")) +
       info("版本歷史（最近 10 版・儲存前自動保留）",table(["版本","保存時間","操作"],historyRows,"目前還沒有舊版本可還原。")) +
-      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；備份時請一併保存。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。有新版時會下載約 14 MB 程式並自動重新啟動；測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立完整備份","storage-backup",{kind:"primary-button",icon:"down"})}${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("檢查並更新程式","program-update",{icon:"down"})}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
+      `<div class="panel guide-bottom"><p>錄音與附件存在「本機資料」；「下載完整備份 ZIP」包含資料庫與錄音附件，換電腦還原請解壓回「本機資料」。匯出 JSON 只含文字資料、不含錄音檔。伺服器每天也會自動備份到「完整備份」資料夾（保留 14 天）。有新版時會下載約 14 MB 程式並自動重新啟動；測試完可按「回復預設資料」，把會議、規範、問答與通知全部還原成初始的模擬資料。</p><div class="guide-actions">${button("建立伺服器備份","storage-backup",{kind:"primary-button",icon:"down"})}<a class="button secondary" href="/api/storage/export" download>下載完整備份 ZIP</a>${button("匯出 JSON","backup-download")}${button("匯入備份","backup-restore")}${button("回復預設資料","ask-reset",{kind:"danger"})}</div><p role="status" class="storage-message">${escape(storageMessage)}</p></div>`;
   }
   function render() {
     bars();
@@ -337,7 +342,7 @@
       const wrapper = modal.querySelector("[data-ai-result]");
       if (wrapper) wrapper.hidden = true;
       const status = modal.querySelector("[data-ai-status]");
-      if (status) { status.textContent = "主管現在撰寫，AI 為選擇性輔助。"; status.dataset.aiStatus = "idle"; }
+      if (status) { status.textContent = "已捨棄 AI 建議；可自行撰寫或重新產生。"; status.dataset.aiStatus = "idle"; }
     }
   });
 
@@ -400,13 +405,16 @@
       : canLanguages ? button("編輯三語版本","meeting-edit-languages",{id,kind:"primary-button"}) + (M.hasTranslations(meeting) ? button("送主管最終確認","meeting-submit",{id}) : "")
       : canApprove ? button("退回員工","meeting-return",{id,kind:"danger"}) + button("核准並派工","meeting-approve",{id,kind:"primary-button"}) : "";
     if (meeting.status === "closed" && role === "manager") actions += button("匯出歸檔資料","archive-download",{id,icon:"down"});
-    if (role === "manager" && ["active","closed"].includes(meeting.status)) actions += button("產生通知 PDF","meeting-pdf",{id,icon:"down"}) + button("登記已寄出","meeting-sent",{id});
-    if ((role === "manager" || isOwner) && String(meeting.note || "").trim()) {
+    if (role === "manager" && localServer && ["active","closed"].includes(meeting.status)) {
+      actions += button("產生通知 PDF","meeting-pdf",{id,icon:"down"});
+      if (meeting.notice?.at) actions += button("登記已寄出","meeting-sent",{id});
+    }
+    if (localServer && (role === "manager" || isOwner) && String(meeting.note || "").trim()) {
       if (["draft","returned"].includes(meeting.status) || (meeting.status === "languages" && !M.hasTranslations(meeting))) {
         actions += button("下載繁中會議紀錄 PDF","meeting-minutes",{id,lang:"zh",icon:"down"});
       } else if (["languages","review","active","closed"].includes(meeting.status)) {
         actions += button("下載繁中版 PDF","meeting-minutes",{id,lang:"zh",icon:"down"})
-          + button("Download English PDF","meeting-minutes",{id,lang:"en",icon:"down"})
+          + button("下載英文版 PDF","meeting-minutes",{id,lang:"en",icon:"down"})
           + button("下載日文版 PDF","meeting-minutes",{id,lang:"ja",icon:"down"});
       }
     }
@@ -421,8 +429,13 @@
   function noticeForm(id) {
     const meeting = M.find(state.meetings, id);
     if (role !== "manager" || !meeting) return;
-    const fields = input("to","收件信箱",meeting.notice?.sentTo || "employee@example.com",'required maxlength="200" type="email"') +
-      '<p class="hint">目前寄信由 AI 在已登入的 Gmail 瀏覽器按寄出；寄出後回來登記，處理紀錄會留一筆。</p>';
+    const to = meeting.notice?.sentTo || "employee@example.com";
+    const gmail = "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to) +
+      "&su=" + encodeURIComponent(`會議通知：${meeting.title}`) +
+      "&body=" + encodeURIComponent("您好，附件是本次會議通知 PDF，請查收；寄出前請自行附上產生的 PDF 檔。");
+    const fields = input("to","收件信箱",to,'required maxlength="200" type="email"') +
+      '<p class="hint">目前寄信由人在已登入的 Gmail 寄出；寄出後回來登記，處理紀錄會留一筆。</p>' +
+      `<p class="hint"><a href="${gmail}" target="_blank" rel="noopener">開啟 Gmail 撰寫新信（已帶入收件人與主旨，PDF 請自行附加）</a></p>`;
     open("登記已寄出通知","記錄這次通知 PDF 寄給誰。",form("meeting.sent",fields,"登記已寄出",id));
   }
   function assignmentFields(task = {}) {
@@ -452,8 +465,8 @@
     const syncedNote = M.noteWithTasks(meeting.note, meeting.tasks);
     const body = Object.entries(M.languages).map(([key,label]) =>
       area(key,label,key === "zh" ? syncedNote : (meeting.translations?.[key] || ""),'required maxlength="500000" rows="4"')).join("")
-      + (localServer ? `<div class="ai-action"><span class="ai-status" data-ai-status="idle">可先寫繁中版本，再按按鈕產生英日文草稿。</span>${button("用本機 AI 產生英日文","meeting-ai-translate",{icon:"translate"})}</div>` : "");
-    open("編輯三語版本","填寫繁中版本；需要時按按鈕產生英日文草稿，確認語意和日期一致再儲存。",form("meeting.languages",body,"儲存三語版本",id));
+      + (localServer ? `<div class="ai-action"><span class="ai-status" data-ai-status="idle" role="status" aria-live="polite">可先寫繁中版本，再按按鈕產生英日文草稿。</span>${button("用本機 AI 產生英日文","meeting-ai-translate",{icon:"translate"})}</div>` : "");
+    open("編輯三語版本","繁中欄位會同步更新會議紀要；需要時按按鈕產生英日文草稿，確認語意和日期一致再儲存。",form("meeting.languages",body,"儲存三語版本",id));
   }
   function openTask(id, meetingId) {
     const task = M.visibleTasks(state,role).find(t => t.id === id && t.meetingId === meetingId);
@@ -519,15 +532,15 @@
     if (!q || (M.isEmployee(role) && q.author !== role && !publicAnswer)) return;
     const quote = (c) => `<div class="quote"><strong>${escape(c.title)}</strong><p>${escape(c.text)}</p><small>${escape(c.id)} ・第 ${c.version} 版 ・第 ${escape(c.page)} 頁</small></div>`;
     if (role === "manager" && M.questionPending(q)) {
-      const draft = M.questionSuggestion(state,q);
-      const insufficient = !draft.citations.length;
+      const suggestion = M.questionSuggestion(state,q);
+      const insufficient = !suggestion.citations.length;
       const currentTopic = M.questionTopic(state,q);
       const topicSelect = `<label class="topic-select">主題分類（結束時歸在這個主題底下）<select name="topic">${M.questionTopicLabels().map(label => `<option value="${escape(label)}"${label === currentTopic ? " selected" : ""}>${escape(label)}</option>`).join("")}</select></label>`;
       const citeOptions = M.currentPolicies(state).flatMap(policy => (policy.sections || []).map((section, index) => ({
         key: M.citationKey(policy,section,index),
         citation: {id:policy.id,version:policy.version,page:section.page,title:section.title,text:section.text},
       })));
-      const citedKeys = new Set((draft.citations || []).map(c => citeOptions.find(o =>
+      const citedKeys = new Set((suggestion.citations || []).map(c => citeOptions.find(o =>
         o.citation.id === c.id && o.citation.version === c.version && o.citation.page === c.page && o.citation.title === c.title)?.key).filter(Boolean));
       const citationRows = citeOptions.map(o =>
         `<label class="cite-item"><input type="checkbox" name="citation" value="${escape(o.key)}"${citedKeys.has(o.key) ? " checked" : ""}><span><strong>${escape(o.citation.title)}</strong><small>${escape(o.citation.id)}・第 ${o.citation.version} 版・第 ${escape(o.citation.page)} 頁</small><em>${escape(o.citation.text.length > 90 ? o.citation.text.slice(0,90) + "…" : o.citation.text)}</em></span></label>`).join("");
@@ -539,8 +552,15 @@
       const templateRow = templates.map(([label,text]) =>
         `<button type="button" class="button inline template-chip" data-do="reply-template" data-template="${escape(label)}" data-text="${escape(text)}">${escape(label)}</button>`).join("");
       const body = questionContext(q) + topicSelect +
-        `<details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿沒改過會依條文起草；你自己寫過草稿（含語音錯字、口語）時，會讀懂意思、修正用詞並依勾選的引用條文整理。遇到上限／放寬題會輸出三點條列；草稿和條文數字衝突時會先停下來問你要怎麼處理。送出仍由主管決定。</p></details>
-        <div class="ai-action"><span class="ai-status" data-ai-status="idle">可先撰寫、套用範本，或讓本機 AI 幫忙。</span>${button("用本機 AI 找條文並起草","question-ai",{id:q.id,kind:"secondary"})}</div>
+        `<fieldset class="reply-kind"><legend>回覆性質</legend>
+          <label class="check"><input type="radio" name="replyKind" value="general" checked><span>通則回覆（依條文，適用所有人）</span></label>
+          <label class="check"><input type="radio" name="replyKind" value="case"><span>個案核准（只適用這一件，要寫理由）</span></label>
+        </fieldset>
+        <label class="case-reason" data-case-reason hidden>個案理由（選「個案核准」時必填）<textarea name="caseReason" maxlength="500" rows="2"></textarea></label>
+        ${area("reply","回答草稿","",'required maxlength="8500" rows="6"')}
+        <div class="template-row"><span class="hint">常用回覆範本：</span>${templateRow}</div>
+        <div class="ai-action"><span class="ai-status" data-ai-status="idle" role="status" aria-live="polite">可先撰寫、套用範本，或讓本機 AI 幫忙。</span>${button("用本機 AI 找條文並起草（約 10～30 秒）","question-ai",{id:q.id,kind:"secondary"})}</div>
+        <details class="ai-help"><summary>本機 AI 說明</summary><p>離線文字模型，不用網路、不用金鑰；草稿空白時會依條文起草；你自己寫過草稿（含語音錯字、口語）時，會讀懂意思、修正用詞並依勾選的引用條文整理。遇到上限／放寬題會輸出三點條列；草稿和條文數字衝突時會先停下來問你要怎麼處理。送出仍由主管決定。</p></details>
         <div id="ai-conflict" class="ai-conflict" hidden></div>
         <div class="ai-result" data-ai-result hidden>
           <div class="ai-preview-wrap"><label>AI 建議內容（預覽，點「套用」填入回答草稿）</label><textarea data-ai-preview readonly rows="6"></textarea></div>
@@ -548,17 +568,11 @@
           <div class="ai-sources" data-ai-sources></div>
           <div class="dialog-actions">${button("套用到回答草稿","question-ai-apply",{id:q.id,kind:"primary-button"})}${button("捨棄","close-ai",{kind:"inline"})}</div>
         </div>
-        <input type="hidden" name="draftSource" value="${escape(draft.reply ? "處理建議範本（待主管確認）" : "主管自行撰寫")}">
-        <div class="template-row"><span class="hint">常用回覆範本：</span>${templateRow}</div>
-        ${area("reply","回答草稿",draft.reply || "",'required maxlength="8500" rows="6"')}
-        <fieldset class="reply-kind"><legend>回覆性質</legend>
-          <label class="check"><input type="radio" name="replyKind" value="general" checked><span>通則回覆（依條文，適用所有人）</span></label>
-          <label class="check"><input type="radio" name="replyKind" value="case"><span>個案核准（只適用這一件，要寫理由）</span></label>
-        </fieldset>
-        <label>個案理由（選「個案核准」時必填）<textarea name="caseReason" maxlength="500" rows="2"></textarea></label>
-        ${q.revisionKey ? `<p class="hint">已建立關聯修訂案 ${escape(q.revisionKey)}。</p>` : draft.proposal ? `<label class="check"><input type="checkbox" name="revision"><span>同時建立規範修訂草稿（新增「航程臨界值處理」）</span></label>` : ""}
-        <div class="quote"><strong>處理建議｜${escape(insufficient ? "請交人事部查核" : draft.label)}</strong><p>${escape(insufficient ? "尚無足夠依據判定此個案，請交人事部（馬邦德）確認後由主管批審。" : draft.reason)}</p></div>
-        <details class="quote cite-panel" open><summary>引用條文（已選 ${citedKeys.size} 條，可勾選要讓 AI 與員工看到的條文）</summary>
+        <input type="hidden" name="draftSource" value="主管自行撰寫">
+        ${q.revisionKey ? `<p class="hint">已建立關聯修訂案 ${escape(q.revisionKey)}。</p>` : suggestion.proposal ? `<label class="check"><input type="checkbox" name="revision"><span>同時建立規範修訂草稿（新增「航程臨界值處理」）</span></label>` : ""}
+        <details class="quote suggest-panel"><summary>處理建議｜${escape(insufficient ? "請交人事部查核" : suggestion.label)}</summary><p>${escape(insufficient ? "尚無足夠依據判定此個案，請交人事部（馬邦德）確認後由主管批審。" : suggestion.reason)}</p></details>
+        <details class="quote cite-panel"><summary>引用條文（已選 ${citedKeys.size} 條，展開可勾選要讓 AI 與員工看到的條文）</summary>
+          <input type="search" class="cite-search" data-cite-search placeholder="搜尋條文標題、編號或內容…" aria-label="搜尋引用條文" autocomplete="off">
           <div class="cite-picker">${citationRows || '<p class="empty">目前沒有可引用的生效條文。</p>'}</div></details>
       `;
       open(q.title,`審閱問答草稿 ・ ${q.id} ・提問人 ${M.people[q.author].name}`,form("question.confirm",body,"確認並發送",id));
@@ -668,6 +682,6 @@
     main, roleField, modal, updateState, storageError, changePage, changeRole, showToast, setStorage,
     openMeeting, openTask, openPolicy, openQuestion, openAsk, editMeeting, editLanguages, editPolicy, noticeForm,
     exportKpi, exportArchive, revisionForm, reviewForm, assignmentFields, clauseFields, backupForm,
-    attachment, download, searchWork,
+    attachment, download, searchWork, currentPage: () => page,
   };
 })();

@@ -1,0 +1,36 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install PDF dependency
+        run: python -m pip install pymupdf==2.3
+      - name: Python syntax
+        shell: pwsh
+        run: python -m compileall -q .
+      - name: Seed data check
+        shell: pwsh
+        run: python -B "專案文件\開發與驗收\流程資料檢查.py"
+      - name: Frontend logic check
+        shell: pwsh
+        run: python -B "專案文件\開發與驗收\前端邏輯檢查.py"
+      - name: Upload safety check
+        shell: pwsh
+        run: python -B "專案文件\工具\上傳前檢查.py"
+      - name: Self test (when local AI model is present)
+        shell: pwsh
+        run: |
+          if (Test-Path "ai\model.gguf") {
+            python -B "專案文件\開發與驗收\自我測試.py"
+          } else {
+            Write-Host "Skipping self test: ai\model.gguf not in repository"
+          }

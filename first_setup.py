@@ -106,25 +106,30 @@ def download(url, target, label, timeout=60):
 
 
 def verify(archive_path, asset):
-    expected = asset.get("sha256", "")
+    expected = str(asset.get("sha256", "")).strip().lower()
     if not expected:
-        return
+        raise RuntimeError(f"缺少 {asset.get('file', '下載檔')} 的檢查碼，已停止安裝。")
     actual = _sha256(archive_path)
-    if actual.lower() != expected.lower():
+    if actual.lower() != expected:
         Path(archive_path).unlink(missing_ok=True)
         raise RuntimeError(f"檔案檢查碼不符（{asset['file']}），已刪除下載檔，請再試一次。")
 
 
 def extract(archive_path, root=ROOT):
-    """只解壓 ai/ 開頭的檔案，並擋掉不安全路徑。"""
+    """只解壓 ai/ 開頭的檔案，並擋掉不安全路徑與過大的檔案。"""
     root = Path(root).resolve()
+    ai_root = (root / "ai").resolve()
+    total = 0
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
             if info.is_dir() or not info.filename.startswith("ai/"):
                 continue
-            target = (root / info.filename).resolve()
-            if root not in target.parents:
+            target = (ai_root / Path(info.filename).relative_to("ai")).resolve()
+            if ai_root not in target.parents:
                 raise RuntimeError("壓縮檔含有不安全路徑")
+            total += info.file_size
+            if total > 4 * 1024**3:
+                raise RuntimeError("壓縮檔內容過大，已停止安裝。")
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(info) as source, target.open("wb") as output:
                 shutil.copyfileobj(source, output)

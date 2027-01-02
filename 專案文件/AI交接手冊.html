@@ -1,278 +1,56 @@
-<!doctype html>
-<html lang="zh-Hant-TW">
-<head>
-<meta charset="utf-8">
-<title>臺科電工作台｜GitHub 上傳與 AI 交接手冊</title>
-<style>
-  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
-    color: #182420; font-size: 10.5pt; line-height: 1.62; }
-  h1 { margin: 0 0 6px; font-size: 22pt; letter-spacing: .02em; border-left: 8px solid #0d7a70; padding-left: 14px; }
-  .meta { color: #5d6a64; font-size: 9.5pt; margin: 0 0 18px 22px; }
-  h2 { margin: 22px 0 8px; font-size: 14pt; color: #0b5d55; border-bottom: 2px solid #0d7a70; padding-bottom: 4px; page-break-after: avoid; }
-  h3 { margin: 14px 0 6px; font-size: 11.5pt; color: #182420; page-break-after: avoid; }
-  p { margin: 5px 0; }
-  ul, ol { margin: 5px 0 9px; padding-left: 22px; }
-  li { margin: 3px 0; }
-  code, pre { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; }
-  code { background: #eef2ef; padding: 1px 5px; border-radius: 4px; font-size: 9.5pt; }
-  pre { background: #10201c; color: #e8f2ec; padding: 11px 13px; border-radius: 8px; font-size: 9pt; line-height: 1.55; white-space: pre-wrap; word-break: break-all; page-break-inside: avoid; }
-  pre code { background: transparent; padding: 0; color: inherit; }
-  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.5pt; page-break-inside: auto; }
-  th, td { border: 1px solid #c9cec6; padding: 6px 8px; text-align: left; vertical-align: top; }
-  th { background: #12211d; color: #f4f7f2; font-weight: 700; }
-  tr:nth-child(even) td { background: #f7f9f6; }
-  .box { border: 1px solid #b8d8cc; background: #eef8f3; border-radius: 8px; padding: 10px 14px; margin: 10px 0; page-break-inside: avoid; }
-  .warn { border-color: #e3bfae; background: #fdf1eb; }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 8.5pt; font-weight: 800; background: #dceee8; color: #0b5d55; margin-right: 5px; }
-  .warn .tag, .tag.red { background: #f7d9df; color: #9b2639; }
-  .small { font-size: 9pt; color: #5d6a64; }
-  .page-break { page-break-before: always; }
-  .check { list-style: none; padding-left: 0; }
-  .check li::before { content: "☐ "; color: #0d7a70; font-weight: 800; }
-  footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #c9cec6; color: #6a746f; font-size: 8.5pt; }
-</style>
-</head>
-<body>
-
-<h1>臺科電工作台｜GitHub 上傳與 AI 交接手冊</h1>
-<p class="meta">版本：2026-12-28 v3　適用：承接的 AI 代理或協作者　公開儲存庫：<code>https://github.com/d54121330-cloud/taike-workbench</code>（想一起改：Fork → 改完開 Pull Request）</p>
-
-<div class="box">
-  <strong>這份文件要完成的三件事</strong>
-  <ol>
-    <li>把「臺科電工作台」原始碼、模擬資料與文件上傳到 GitHub <strong>私人（Private）儲存庫</strong>。</li>
-    <li>把約 2 GB 的本機 AI 元件打包成 <code>ai.zip</code>，用 <strong>GitHub Releases</strong> 當附件發布，不進 Git 本身。</li>
-    <li>讓新電腦只要 Clone 儲存庫＋下載 Release 附件，就能把 AI、套件與工作台完整跑起來。</li>
-  </ol>
-</div>
-
-<h2>0. 快速摘要（TL;DR）</h2>
-<pre><code># 1) 專案根目錄（Windows 路徑）
-cd "C:\taike-workbench"
-
-# 2) 上傳前檢查（應顯示「檢查通過」且結束碼 0）
-python -B "專案文件\工具\上傳前檢查.py"
-
-# 3) 建立私人儲存庫並上傳（需先安裝 Git 與 GitHub CLI 並登入 gh auth login）
-git init -b main
-git add .
-git commit -m "Initial commit"
-gh repo create taike-workbench --private --source=. --remote=origin --push
-
-# 4) 打包 AI 元件並發布到 Releases（產出 交付\ai.zip）
-python -B "專案文件\工具\打包AI元件.py"
-gh release create ai-v1 "交付\ai.zip" --title "本機 AI 元件 v1" --notes "解壓縮到專案根目錄即可"
-
-# 5) 新電腦還原
-git clone https://github.com/d54121330-cloud/taike-workbench.git
-cd taike-workbench
-gh release download ai-v1 -R d54121330-cloud/taike-workbench -p ai.zip
-python -B "專案文件\工具\安裝AI元件.py" --zip ai.zip
-python -m pip install -r requirements.txt
-python -B start_workbench.py   # 開 http://127.0.0.1:8768/</code></pre>
-
-<h2>1. 專案基本資訊</h2>
-<table>
-  <tr><th style="width:28%">項目</th><th>內容</th></tr>
-  <tr><td>專案路徑</td><td><code>C:\taike-workbench</code></td></tr>
-  <tr><td>執行環境</td><td>Windows 10／11、Python 3.13；後端是 Python 內建 http.server，免框架、免 Node</td></tr>
-  <tr><td>工作台網址</td><td><code>http://127.0.0.1:8768/</code>（連接埠設定在 <code>taike_config.py</code>）</td></tr>
-  <tr><td>資料存放</td><td><code>本機資料\workbench.sqlite3</code>（目前資料）、<code>workbench_history</code> 表（最近 50 版可還原）、<code>attachments\</code>（附件，內容雜湊）、<code>備份\</code>（每日自動備份 14 天）</td></tr>
-  <tr><td>三個角色</td><td>馬邦德（人事部員工）、鳳梨（工程師／工程部）、主管（核准批審）</td></tr>
-  <tr><td>前端檔案</td><td><code>index.html</code>、<code>styles.css</code>、<code>guard.js</code>、<code>model_seed.js</code>、<code>model.js</code>、<code>view_kit.js</code>、<code>view.js</code>、<code>controller.js</code></td></tr>
-  <tr><td>後端檔案</td><td><code>local_server.py</code>（入口、自動備份）、<code>http_handler.py</code>（路由）、<code>local_store.py</code>（SQLite）、<code>ai_service.py</code>（AI／OCR／錄音）、<code>taike_config.py</code></td></tr>
-  <tr><td>啟動檔案</td><td><code>啟動離線工作台.cmd</code>、<code>start_workbench.py</code></td></tr>
-  <tr><td>模擬輸入資料</td><td><code>模擬資料\00_公司套版\</code>（固定會議套版）、<code>01_會議與待辦\</code>（筆記 md、錄音 wav、講稿、輸出範例）、<code>02_規範與問答\</code>（掃描 PNG、規範 JSON、問答 CSV）</td></tr>
-  <tr><td>文件</td><td><code>README.md</code>、<code>專案文件\GitHub上傳教學.md</code>、<code>AI元件說明.md</code>、<code>流程對照檢查.md</code>、<code>優化建議表.html</code>、<code>AI交接手冊.pdf</code>（本文件）</td></tr>
-</table>
-
-<h2>2. 上傳範圍（哪些進 Git、哪些不進）</h2>
-<table>
-  <tr><th style="width:24%">類別</th><th style="width:12%">上傳？</th><th>說明</th></tr>
-  <tr><td>程式碼、HTML／CSS／JS</td><td><span class="tag">上傳</span></td><td>根目錄所有程式檔、<code>taike_config.py</code>、啟動 cmd</td></tr>
-  <tr><td><code>model_seed.js</code></td><td><span class="tag">上傳</span></td><td>預設模擬資料（會議 7、規範 7、問答 15、通知 13）</td></tr>
-  <tr><td><code>模擬資料\</code></td><td><span class="tag">上傳</span></td><td>約 3.6 MB，含公司套版、會議筆記／錄音、規範掃描 PNG／JSON、輸出範例，讓別人 Clone 後直接測試</td></tr>
-  <tr><td><code>專案文件\</code>、<code>README.md</code>、<code>requirements.txt</code>、<code>.gitignore</code></td><td><span class="tag">上傳</span></td><td>含 <code>工具\</code> 內三支 Python 小工具</td></tr>
-  <tr><td><code>說明與備份\</code></td><td><span class="tag">上傳</span></td><td>使用說明與舊版說明文件</td></tr>
-  <tr><td><code>ai\</code></td><td><span class="tag red">不上傳</span></td><td>約 2.37 GB（模型、執行檔、語音套件），GitHub 單檔上限 100 MB；改用 GitHub Releases 的 <code>ai.zip</code>（預設排除舊 asr 與 whisper base 後 1.81 GB）</td></tr>
-  <tr><td><code>本機資料\</code></td><td><span class="tag red">不上傳</span></td><td>執行後產生的資料庫、附件、日誌、鎖檔、自動備份（含個人測試紀錄）</td></tr>
-  <tr><td><code>交付\</code>、<code>ai.zip</code></td><td><span class="tag red">不上傳</span></td><td>打包產物，只在 Releases 當附件</td></tr>
-  <tr><td><code>備份\</code>、<code>.opencode\</code>、<code>__pycache__\</code>、<code>*.log</code>、<code>*.lock</code>、<code>*.sqlite3</code>、<code>.env</code>、<code>剛剛做了什麼.html</code></td><td><span class="tag red">不上傳</span></td><td>已寫入 <code>.gitignore</code></td></tr>
-</table>
-<p class="small">公開版上傳前檢查（2026-12-28）：已移除含個人信箱的舊檢查報告與舊版示範影片；上傳檔案都很小、遠低於 100 MB 上限，且沒有金鑰或個人信箱。</p>
-
-<h2>3. 上傳前檢查</h2>
+<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>臺科電工作台｜GitHub 上傳與 AI 交接手冊</title><style>
+@page { size: A4; margin: 14mm 13mm; }
+body { font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif; color:#16211c; font-size:11pt; line-height:1.55; }
+h1 { font-size:20pt; margin:0 0 4px; } .meta { color:#4d5a54; font-size:10pt; margin-bottom:12px; }
+h2 { font-size:13.5pt; margin:16px 0 6px; border-left:5px solid #2f6b57; padding-left:8px; }
+table { width:100%; border-collapse:collapse; font-size:10pt; margin:6px 0; }
+th,td { border:1px solid #c9d3cd; padding:6px 8px; text-align:left; vertical-align:top; } th { background:#eef4f0; }
+code { background:#eef4f0; padding:1px 5px; border-radius:4px; font-size:9.5pt; }
+pre { background:#10201c; color:#e8f2ec; padding:10px 12px; border-radius:8px; font-size:9pt; white-space:pre-wrap; word-break:break-all; }
+.box { border:1px solid #b8d8cc; background:#eef8f3; border-radius:8px; padding:10px 13px; margin:8px 0; }
+ul, ol { margin:5px 0; padding-left:20px; } li { margin:3px 0; }
+</style></head><body>
+<h1>臺科電工作台｜GitHub 與 AI 交接手冊（v1.3）</h1>
+<div class="meta">2027-01-02 更新｜儲存庫：<code>https://github.com/d54121330-cloud/taike-workbench</code>（Public）｜現行版本 v1.3</div>
+<div class="box"><strong>現況</strong>：程式與模擬資料在 GitHub；本機 AI 與可攜版 Python 不進 Git。Release <code>ai-v2</code> 有 <code>ai-text.zip</code>（約 1.05 GB）與 <code>ai-speech.zip</code>（約 0.5 GB）；Release <code>v1.3</code> 有 <code>taike-workbench-v1.3.zip</code>（含可攜版 Python）與 <code>taike-update-v1.3.zip</code>（程式更新用）。</div>
+<h2>1. 開發與檢查（在專案根目錄）</h2>
+<pre>python -B "專案文件\開發與驗收\流程資料檢查.py"    # 31 項種子流程檢查（需 Edge）
+python -B "專案文件\開發與驗收\前端邏輯檢查.py"    # 6 項 model.js 規則檢查（需 Edge）
+python -B "專案文件\開發與驗收\自我測試.py"        # 後端 AI/PDF/下載/HTTP 62 項（需本機 AI 時更完整）
+python -B "專案文件\工具\上傳前檢查.py"            # git 追蹤檔案、金鑰、PDF 個資
+python -B "專案文件\工具\發佈前檢查.py"            # 版本字串、git 乾淨與 tag、交付檔 SHA256、上傳檢查
+</pre>
+<p>CI：<code>.github/workflows/checks.yml</code> 在 GitHub Windows runner 自動跑語法、流程資料、前端邏輯與上傳前檢查；自我測試只有 repo 內有 AI 模型時才跑。</p>
+<h2>2. 發佈新版本的順序</h2>
 <ol>
-  <li>執行檢查工具（會列出最大檔案、疑似金鑰、確認排除 <code>ai\</code>、<code>本機資料\</code>、<code>.opencode\</code>）：
-    <pre><code>python -B "專案文件\工具\上傳前檢查.py"</code></pre>
-    成功時最後一行為「檢查通過，可以上傳」，結束碼 0。
-  </li>
-  <li>人工確認：沒有真實員工個資、薪資、公司機密掃描檔；模擬姓名（馬邦德、鳳梨、主管）是虛構的。</li>
-  <li>確認 GitHub 儲存庫設為 <strong>Private</strong>（專案含公司名稱與流程文件）。</li>
-  <li>若資料夾裡有舊的 <code>.git</code> 或錯誤提交過大檔，先備份再處理；不要用 <code>git push --force</code> 覆蓋別人的提交。</li>
+<li>更新 <code>taike_config.py VERSION</code>、<code>index.html</code>、<code>guard.js</code>、README、先看我、使用說明等版本字串與截圖。</li>
+<li>commit 後建立 tag：<code>git tag v1.3</code>。</li>
+<li>打包：<code>python -B "專案文件\工具\打包完整版.py"</code>（要求 git 乾淨且 HEAD 是 tag，會產生 <code>交付\taike-workbench-v1.3.zip</code>、<code>.sha256</code> 與 <code>taike-update-v1.3.zip</code>、<code>.sha256</code>）。</li>
+<li>執行 <code>python -B "專案文件\工具\發佈前檢查.py"</code>，全部通過才上傳。</li>
+<li>Release 附件順序：<code>ai-v2</code>（若尚未存在）→ <code>v1.3</code> 上傳 zip、zip.sha256、update zip、update zip.sha256。先建 Release 後上傳附件，確認 Latest 指向 v1.3。</li>
 </ol>
-
-<h2>4. 上傳到 GitHub</h2>
-<h3>方法 A：指令（Git + GitHub CLI，適合 AI 代理）</h3>
-<pre><code>cd "C:\taike-workbench"
-git --version || echo 需要先安裝 Git for Windows
-gh --version  || echo 需要先安裝 GitHub CLI
-gh auth status || gh auth login        # 用瀏覽器登入，不要在對話中貼 token
-git init -b main
-git config user.name "你的名字"
-git config user.email "你的信箱"
-git add .
-git status                              # 確認沒有 ai/、本機資料/、.opencode/、交付/
-git commit -m "Initial commit"
-gh repo create taike-workbench --private --source=. --remote=origin --push</code></pre>
-<p>若指令已完成但想確認遠端內容：<code>git ls-files | findstr /i "ai\\ 本機資料"</code> 應沒有結果（git ls-files 只會列已追蹤檔案）。</p>
-
-<h3>方法 B：GitHub Desktop（不背指令）</h3>
-<ol>
-  <li>安裝 GitHub Desktop 並登入 GitHub。</li>
-  <li><strong>File → Add local repository</strong> → 選專案資料夾 → <strong>create a repository</strong>。</li>
-  <li>Repository name 填 <code>taike-workbench</code>，Branch 用 <code>main</code> → Create repository。</li>
-  <li>左側 Changes 確認沒有 <code>ai\</code>、<code>本機資料\</code> → Summary 填「Initial commit」→ <strong>Commit to main</strong>。</li>
-  <li><strong>Publish repository</strong> → 勾 <strong>Keep this code private</strong> → Publish。</li>
-</ol>
-
-<h3>加入協作者</h3>
-<ol>
-  <li>GitHub 網頁 → 儲存庫 → Settings → Collaborators → Add people → 輸入對方 GitHub 帳號送出邀請。</li>
-  <li>對方接受後，用 GitHub Desktop「Clone repository」下載；修改 → Commit → Push；你按 Pull 取得更新。</li>
-  <li>大修改先開分支（<code>gh pr create</code> 或 GitHub Desktop New branch），推上去後到 GitHub 網頁開 Pull Request 審核再合併。</li>
-</ol>
-
-<h2>5. 打包並發布本機 AI 元件（GitHub Releases）</h2>
-<p>GitHub 的 Git 不接受 100 MB 以上單檔，所以模型與執行檔不進 Git，改用 Releases 附件（單檔上限 2 GB）。</p>
-<h3>5-1 打包</h3>
-<pre><code>python -B "專案文件\工具\打包AI元件.py"
-# 產出：交付\ai.zip
-# 預設排除：ai\asr（Python 3.12 舊套件）、ai\whisper（Whisper base 備援）
-# 想全部包含：加 --include-legacy（請自行確認壓縮後仍小於 2 GB）
-# 只檢查不打包：--dry-run</code></pre>
-<p>打包內容應包含（解壓後放在專案根目錄，形成 <code>ai\</code>）：</p>
-<table>
-  <tr><th>檔案／資料夾</th><th>大小</th><th>用途</th></tr>
-  <tr><td><code>ai\llama-completion.exe</code> 與 <code>*.dll</code></td><td>約 60 MB</td><td>llama.cpp 文字模型引擎（Vulkan 加速，沒顯卡退回 CPU）</td></tr>
-  <tr><td><code>ai\model.gguf</code></td><td>約 1.07 GB</td><td>Qwen2.5-1.5B-Instruct（4-bit Q4_K_M），摘要、翻譯、條文起草</td></tr>
-  <tr><td><code>ai\whisper-small\</code></td><td>約 486 MB</td><td>Whisper small 錄音轉逐字稿（優先使用）</td></tr>
-  <tr><td><code>ai\asr313\</code></td><td>約 274 MB</td><td>Python 3.13 用的 faster-whisper、onnxruntime、av、opencc 套件</td></tr>
-  <tr><td><code>ai\元件與版本說明.md</code></td><td>小</td><td>模型版本、SHA-256 前 16 碼與重裝說明</td></tr>
-</table>
-<h3>5-2 發布到 Releases</h3>
-<pre><code># 指令方式（gh CLI）
-gh release create ai-v1 "交付\ai.zip" --title "本機 AI 元件 v1" --notes "解壓縮到專案根目錄即可（會產生 ai 資料夾）"
-
-# 若已存在 ai-v1 要更新附件
-gh release upload ai-v1 "交付\ai.zip" --clobber</code></pre>
-<ol>
-  <li>或到 GitHub 網頁儲存庫右側 <strong>Releases → Draft a new release</strong>。</li>
-  <li>Choose a tag 填 <code>ai-v1</code>（新標籤）→ Title 填「本機 AI 元件 v1」。</li>
-  <li>把 <code>交付\ai.zip</code> 拖進 Attach binaries 區，等上傳完成 → Publish release。</li>
-  <li>私有儲存庫的 Release 只有協作者登入 GitHub 後能下載。</li>
-</ol>
-
-<h2>6. 下載就能用（3 步，不用裝 Python）</h2>
-<div class="box">
-  <ol>
-    <li>到 GitHub Releases 下載 <code>taike-workbench.zip</code>（約 100 MB，內含程式與可攜版 <code>python\</code>）。</li>
-    <li>解壓縮。</li>
-    <li>打開解壓後的 <code>taike-workbench</code> 資料夾，雙擊 <code>啟動離線工作台.cmd</code>：第一次會自動下載 AI 元件（<code>ai.zip</code>，約 1.55 GB）並解壓，之後直接啟動；瀏覽器會自動打開 <code>http://127.0.0.1:8768/</code>。</li>
-  </ol>
-</div>
-<p class="small"><strong>更新程式：</strong>系統設定 →「檢查並更新程式」（只抓約 14 MB 程式與文件，不動本機資料與 AI），或雙擊 <code>更新程式.cmd</code>；更新後重新雙擊 <code>啟動離線工作台.cmd</code>。想一起改程式的人：Fork → 改 → Pull Request。</p>
-<div class="box warn">
-  <strong>照做之後仍不會和原電腦一樣的 3 件事</strong>
-  <ol>
-    <li><strong>Gmail 寄信</strong>：目前是原電腦上的 OpenCode AI 在已登入的 Chrome 手動寄出；別人的電腦要自己寄，或等下一階段接自動寄信。</li>
-    <li><strong>資料庫</strong>：<code>本機資料\</code> 不上傳，每個人有自己的會議、問答、通知與備份，不會同步。GitHub 是「一起改程式」，不是「一起用同一份資料」。</li>
-    <li><strong>帳號權限</strong>：角色目前用下拉選單切換，沒有真正登入；任何人都能切成主管。</li>
-  </ol>
-</div>
-
-<h2>7. 給 AI 代理的執行指示（可直接照做）</h2>
-<div class="box">
-  <span class="tag">已完成</span> 2026-12-28 已建立 Private 儲存庫 <code>d54121330-cloud/taike-workbench</code> 並發布 Release <code>ai-v1</code>（附件 <code>ai.zip</code>）。後續更新：改完先跑 <code>上傳前檢查.py</code> 與兩支檢查，再 <code>git add／commit／push</code>；AI 元件有變才需要重新上傳 Release 附件。
-</div>
-<p class="small">以下 7-1～7-4 是第一次上傳時用的完整流程，留給之後重建或換帳號時參考。</p>
-<h3>7-1 執行順序（可自主進行）</h3>
-<ol class="check">
-  <li>切換到專案根目錄，讀取 <code>README.md</code>、<code>專案文件\AI交接手冊.html</code>、<code>.gitignore</code>。</li>
-  <li>執行 <code>python -B "專案文件\工具\上傳前檢查.py"</code>；若失敗，先修正或回報，不要上傳。</li>
-  <li>檢查 <code>git</code> 與 <code>gh</code> 是否存在；沒有就改成用 GitHub Desktop 步驟並請使用者安裝。</li>
-  <li>確認 <code>gh auth status</code> 已登入；未登入執行 <code>gh auth login</code>（瀏覽器授權），<strong>不要請使用者把 token 貼在對話中</strong>。</li>
-  <li>依第 4 節指令建立 Private 儲存庫並推送；推送後用 <code>git ls-tree -r --name-only HEAD</code> 確認沒有 <code>ai/</code>、<code>本機資料/</code>、<code>.opencode/</code>、<code>交付/</code>、<code>.sqlite3</code>。</li>
-  <li>執行 <code>python -B "專案文件\工具\打包AI元件.py"</code>；確認輸出寫「完成」且大小 &lt; 2 GB（腳本會自動檢查，超過會結束碼 2）。</li>
-  <li>用 <code>gh release create ai-v1 "交付\ai.zip" ...</code> 發布附件；用 <code>gh release view ai-v1 --json assets</code> 確認附件存在且大小正確。</li>
-  <li>在暫存資料夾測試：Clone 儲存庫 → 下載 Release 附件 → 執行 <code>安裝AI元件.py --zip</code> → <code>安裝AI元件.py --check</code> → <code>自我測試.py</code> → 啟動 <code>local_server.py</code> 開 <code>/api/status</code> 確認 <code>{"ocr": true, "ai": "ready"}</code>。</li>
-  <li>回報：儲存庫網址、Release 網址、上傳檔案數與大小、驗證指令與結果（含結束碼）。</li>
-</ol>
-<h3>7-2 必須先問使用者的狀況</h3>
+<h2>3. 自動更新流程（v1.3 起）</h2>
 <ul>
-  <li>需要覆蓋或刪除任何既有檔案、強制推送（force push）、或變更儲存庫公開／私人設定。</li>
-  <li>需要使用者帳密、2FA 或個人 access token（請使用 <code>gh auth login</code> 或 GitHub Desktop 登入）。</li>
-  <li><code>ai.zip</code> 超過 2 GB、或 Releases 空間不足、或使用者想改放其他雲端硬碟。</li>
-  <li>發現疑似真實個資或公司機密文件（不要上傳，先回報清單）。</li>
+<li><code>program_updater.update_program()</code> 只讀 GitHub Releases（版本號需大於目前版本），下載 <code>taike-update-v&lt;版本&gt;.zip</code> 與 <code>.sha256</code>，比對 SHA256 後才套用。</li>
+<li>更新前把舊程式備份到 <code>本機資料\程式備份\更新前-v舊版-時間\</code>，資料庫備份到 <code>本機資料\備份\更新前-時間.sqlite3</code>；套用中任何錯誤（含 Python 語法檢查）會自動還原。</li>
+<li>只覆蓋程式與文件，不動 <code>本機資料</code>、<code>ai</code>、<code>python</code>。</li>
 </ul>
-<h3>7-3 安全限制</h3>
-<ul>
-  <li>絕不提交 <code>ai\</code>、<code>本機資料\</code>、<code>備份\</code>、<code>.opencode\</code>、<code>.env</code>、任何金鑰、密碼、Cookie。</li>
-  <li>不要把 API 金鑰寫進指令歷史或回覆；日誌中若出現 token 要遮蔽。</li>
-  <li>不要修改 OpenCode 系統設定；本次只處理專案資料夾與 GitHub。</li>
-  <li>失敗時保留原始錯誤訊息，不要默默重試或忽略非零結束碼。</li>
-</ul>
-<h3>7-4 成功條件</h3>
-<ul class="check">
-  <li>Private 儲存庫已建立並推送，預設分支為 <code>main</code>。</li>
-  <li><code>git ls-files</code> 不含大檔（單檔最大 &lt; 10 MB）。</li>
-  <li>Release <code>ai-v1</code> 有附件 <code>ai.zip</code>（&lt; 2 GB）。</li>
-  <li>新 Clone 的資料夾依第 6 節安裝後，<code>自我測試.py</code> 通過、<code>/api/status</code> 回報 <code>ai: ready</code>。</li>
-</ul>
-
-<h2>8. 擴充性與後續開發方向</h2>
+<h2>4. 重要限制與安全設定</h2>
 <table>
-  <tr><th style="width:20%">方向</th><th>做法</th><th style="width:22%">主要檔案</th></tr>
-  <tr><td>帳號與角色權限</td><td>上線版加登入（公司帳號/SSO）；主管動作只限主管；稽核紀錄</td><td><code>http_handler.py</code>、<code>local_store.py</code>、<code>controller.js</code></td></tr>
-  <tr><td>資料庫正式化</td><td>多人使用改 FastAPI＋PostgreSQL；正規化 meetings／tasks／policies／sections／questions／notices／history／attachments；SQLite 版本可保留離線模式</td><td><code>local_store.py</code>、<code>http_handler.py</code></td></tr>
-  <tr><td>外部通知與催辦</td><td>接 Gmail API 或 SMTP；加排程每日檢查逾期待辦，自動發催辦通知</td><td><code>local_server.py</code>、<code>model.js</code>（通知資料）</td></tr>
-  <tr><td>AI 效能與品質</td><td>文字模型改 llama-server 常駐（減少每次重載模型）；品質要求高時可切 OpenRouter API；錄音可升 Whisper medium</td><td><code>ai_service.py</code>、<code>專案文件\AI元件說明.md</code></td></tr>
-  <tr><td>表單與流程</td><td>會議表單同時上傳錄音＋筆記；主管審閱問答可調整主題（已有）；PDF OCR 已支援 10 MB／10 頁</td><td><code>view.js</code>、<code>model.js</code>、<code>ai_service.py</code></td></tr>
-  <tr><td>測試</td><td>新增 Python／Playwright 流程測試，涵蓋三角色、兩流程、版本還原、回復預設資料</td><td><code>專案文件\開發與驗收\</code>、<code>專案文件\工具\</code></td></tr>
-  <tr><td>KPI 儀表板</td><td>週報、逾期清單、依人員／會議篩選與 CSV 匯出</td><td><code>view.js</code>、<code>model.js</code></td></tr>
-  <tr><td>打包與部署</td><td>用 <code>打包AI元件.py</code> 一鍵更新 Release；每次改版跑 <code>上傳前檢查.py</code> 與 <code>自我測試.py</code></td><td><code>專案文件\工具\</code></td></tr>
+<tr><th>項目</th><th>現況</th></tr>
+<tr><td>角色權限</td><td>前端下拉「示範角色（非帳號）」，沒有真的登入與伺服器端授權；正式上線需另做。</td></tr>
+<tr><td>Gmail 寄信</td><td>人從「登記已寄出」視窗開 Gmail 連結（已帶收件人與主旨），PDF 自行附加；沒有自動寄信與排程催辦。</td></tr>
+<tr><td>資料庫</td><td>每人各自的 SQLite（<code>本機資料\workbench.sqlite3</code>），有 schema 版本 <code>user_version=1</code>；不能用多人共用同一份。</td></tr>
+<tr><td>本機 API</td><td>只綁 127.0.0.1，接受 localhost／[::1]，檢查 Host/Origin/自訂標頭；CSP 加 <code>frame-ancestors 'none'</code>、<code>X-Frame-Options: DENY</code>。</td></tr>
+<tr><td>連網</td><td>開機預設呼叫 GitHub API 檢查新版，可在系統設定關閉；關閉後除下載與更新完全離線。</td></tr>
+<tr><td>授權</td><td>程式 MIT；可攜 Python 內含 PyMuPDF（AGPL-3.0／商業雙授權）等，詳見 <code>THIRD_PARTY_NOTICES.md</code>。</td></tr>
 </table>
-
-<h2>9. 檔案與工具地圖</h2>
-<table>
-  <tr><th style="width:36%">路徑</th><th>用途</th></tr>
-  <tr><td><code>README.md</code></td><td>專案介紹與快速開始</td></tr>
-  <tr><td><code>.gitignore</code></td><td>Git 排除規則</td></tr>
-  <tr><td><code>requirements.txt</code></td><td>Python 套件（pymupdf）</td></tr>
-  <tr><td><code>專案文件\GitHub上傳教學.md</code></td><td>圖文版逐步教學</td></tr>
-  <tr><td><code>專案文件\AI元件說明.md</code></td><td>AI 模型清單、SHA 前 16 碼、自行下載方式</td></tr>
-  <tr><td><code>專案文件\AI交接手冊.pdf</code></td><td>本文件（給 AI 與協作者）</td></tr>
-  <tr><td><code>專案文件\工具\上傳前檢查.py</code></td><td>列出會上傳的檔案、大小上限與金鑰掃描</td></tr>
-  <tr><td><code>專案文件\工具\打包AI元件.py</code></td><td>把 <code>ai\</code> 打包成 <code>交付\ai.zip</code>（檢查 &lt; 2 GB）</td></tr>
-  <tr><td><code>專案文件\工具\安裝AI元件.py</code></td><td>下載／解壓 Releases 的 <code>ai.zip</code> 到專案根目錄並檢查</td></tr>
-  <tr><td><code>專案文件\開發與驗收\自我測試.py</code></td><td>後端與 AI 回答檢查，共 16 項</td></tr>
-  <tr><td><code>模擬資料\00_公司套版\說明.md</code></td><td>測試人員上傳哪個檔案的對照表</td></tr>
-</table>
-
-<h2>10. 常見問題</h2>
+<h2>5. 交接檔案</h2>
 <ul>
-  <li><strong>Push 被拒絕（rejected）</strong>：有人先推了新版，先 <code>git pull --rebase</code> 或 GitHub Desktop Pull 再 Push。</li>
-  <li><strong>不小心提交了 ai 或大檔</strong>：不要直接 push；用 <code>git rm --cached</code> 或重建提交，確認 <code>.gitignore</code> 生效。</li>
-  <li><strong>Release 附件上傳失敗</strong>：檢查 zip 是否 &lt; 2 GB、網路是否中斷；可分卷或改放公司雲端。</li>
-  <li><strong>新電腦開起來顯示「本機 AI 模型未備妥」</strong>：代表 <code>ai\</code> 不完整，執行 <code>安裝AI元件.py --check</code> 檢查四個路徑。</li>
-  <li><strong>工作台 8768 埠被占用</strong>：關掉占用程式或改 <code>taike_config.py</code> 的 <code>PORT</code>（同時更新 <code>guard.js</code> 內同埠設定）。</li>
-  <li><strong>想重設資料</strong>：工作台 → 系統設定 → 回復預設資料。</li>
+<li><code>README.md</code>、<code>先看我.txt</code>、<code>說明與備份\工作台使用說明.md</code>：對外使用。</li>
+<li><code>專案文件\流程對照檢查.md</code>：流程圖與現行實作對照；<code>專案文件\AI元件說明.md</code>：AI 元件清單。</li>
+<li><code>專案文件\開發與驗收\</code>：三支檢查腳本；<code>專案文件\工具\</code>：打包、發佈前檢查、AI 元件打包。</li>
+<li><code>專案文件\GitHub上傳教學.md</code>：Fork／PR 流程與注意事項。</li>
 </ul>
-
-<footer>
-臺科電工作台｜GitHub 上傳與 AI 交接手冊 v1（2026-12-25）　檔案：專案文件\AI交接手冊.pdf　搭配工具：專案文件\工具\上傳前檢查.py、打包AI元件.py、安裝AI元件.py
-</footer>
-</body>
-</html>
+<p style="margin-top:14px;color:#5d6a64;font-size:9pt">本手冊由 2026-12-25 v1 與 2026-12-28 v3 更新為 2027-01-02 v1.3 版；舊指令（ai-v1／ai.zip、Private 儲存庫）已不適用。</p>
+</body></html>
