@@ -414,8 +414,8 @@
         actions += button("下載繁中會議紀錄 PDF","meeting-minutes",{id,lang:"zh",icon:"down"});
       } else if (["languages","review","active","closed"].includes(meeting.status)) {
         actions += button("下載繁中版 PDF","meeting-minutes",{id,lang:"zh",icon:"down"})
-          + button("下載英文版 PDF","meeting-minutes",{id,lang:"en",icon:"down"})
-          + button("下載日文版 PDF","meeting-minutes",{id,lang:"ja",icon:"down"});
+          + button("Download English PDF","meeting-minutes",{id,lang:"en",icon:"down"})
+          + button("日本語版PDFをダウンロード","meeting-minutes",{id,lang:"ja",icon:"down"});
       }
     }
     const noticeInfo = meeting.notice ? `<div class="notice">通知 PDF：${meeting.notice.files?.length ? escape(meeting.notice.files.join("、")) : "已產生"}${meeting.notice.sentAt ? ` ・ 已寄出至 ${escape(meeting.notice.sentTo || "")}（${escape(stamp(meeting.notice.sentAt))}）` : " ・ 待寄出"}</div>` : "";
